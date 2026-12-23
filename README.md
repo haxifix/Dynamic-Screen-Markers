@@ -1,0 +1,119 @@
+# Dynamic Screen Markers v0.2.0
+
+An independent RuneLite developer plugin built from the actual BSD-licensed
+Screen Markers implementation in RuneLite 1.13.10, with a nested trigger/effect
+editor and safe import. The original plugin is neither replaced nor modified.
+
+## Run locally on Windows / IntelliJ
+
+1. Extract the ZIP. Install JDK 17 or 21 if required; open the extracted project
+   folder in IntelliJ IDEA as a Gradle project. Select the JDK as the Gradle JVM.
+2. From the terminal, run `.\gradlew.bat run` (Windows), or `./gradlew run`
+   (Linux/macOS). Internet access is needed to resolve Gradle and RuneLite.
+3. In the development RuneLite client, enable **Dynamic Screen Markers** and open
+   its sidebar tab. It has the same screen-marker icon as the original.
+4. To run the test suite, use `.\gradlew.bat test` or `./gradlew test`.
+
+This is a developer plugin, not a published or reviewed Plugin Hub release.
+It is pinned to RuneLite client/API 1.13.10. If RuneLite changes compatibility,
+update the dependency version after confirming the source/API changes.
+
+## Import original markers
+
+1. Open Dynamic Screen Markers in the **same RuneLite profile** as your saved
+   Screen Markers.
+2. Click **Import** at the top of the sidebar.
+3. The plugin copies the original marker names, border thickness and colors,
+   fill colors including alpha, label/visibility settings, and all six
+   overlay placement keys (position, location, size and three origin settings).
+   Markers with missing or invalid placement are skipped and counted.
+4. Repeated imports skip markers already copied, using the original marker ID.
+5. Disable the original Screen Markers plugin after import so two copies don't
+   appear at once. The originals remain untouched; import is a snapshot,
+   not a live synchronization.
+
+Existing v0.1.0 Dynamic Screen Markers are automatically migrated the first time
+v0.2.0 opens a profile with no v2 configuration. Their appearance, geometry,
+initial visibility, triggers, effects, and target links are copied to v2.
+The old config is retained as a backup. V2 uses separate overlay names and settings.
+
+## Original marker workflow
+
+- Click the original plus control, then drag a rectangle or hover/select a widget.
+- Confirm or cancel using the original creation controls.
+- Hold Alt and drag/resize ordinary markers using RuneLite's overlay system.
+- Rename, edit border/fill colors, choose thickness (including zero), toggle
+  labels, show/hide, hover to preview hidden markers, and delete using the
+  original controls. Existing native overlay origins and placements import.
+- Widget selection in the native Screen Markers code snaps to the selected
+  widget's bounds at creation. The optional **Follow selected widget** checkbox
+  now makes a newly selected widget marker follow the current widget bounds,
+  and suppresses it when the widget disappears or is hidden. Freehand markers
+  remain ordinary markers. Live-follow markers are locked against Alt-drag;
+  expand their trigger panel and select Detach to return to the original static
+  placement. Imported markers preserve their native origin/placement; they
+  do not gain a new live-widget ID, because the original does not store one.
+
+## Rules and effects
+
+Every marker card has a small disclosure chevron immediately left of the
+original show/hide icon. Click it to expand or collapse the per-marker tree.
+
+- **+ Trigger** adds a trigger node. Its dropdown chooses On click, XP drop/gain
+  or On login. Checkbox enables/disables it. XP allows a skill filter and a
+  minimum XP increase. Changes save immediately.
+- **+ Effect** below that trigger adds an indented child with an effect dropdown,
+  a target-marker dropdown, an optional color picker, and up/down/delete controls.
+  Effects run in displayed order. Each trigger owns its own independent list.
+- **Test** runs the selected rule's effects (even if the trigger is disabled).
+- Remove a trigger to remove its children. Deleting a target marker removes
+  effects that pointed to it; renaming does not break ID-based references.
+- Multiple triggers per marker are supported. There is no recursive triggering.
+- The Reset button restores temporary visibility and border color to their
+  saved native-style settings.
+
+## Example: click first marker, reveal second
+
+1. Create Marker 1 and Marker 2. Hide Marker 2 with its normal visibility icon.
+2. Expand Marker 1 using its chevron. Add an On click trigger.
+3. Add effect 1: Hide marker → Marker 1.
+4. Add effect 2: Show marker → Marker 2.
+5. Collapse the panel if desired. Click inside Marker 1 in the game or use Test.
+6. Marker 1 disappears and Marker 2 appears. Reset restores both original states.
+
+Normal clicks pass through to the game without synthetic input. Alt-click,
+creation clicks and consumed clicks do not run rules. Only the topmost visible
+marker with a matching rendered rectangle receives a click trigger. XP and
+login triggers can activate while their source marker is hidden. XP drops are
+detected as positive StatChanged XP deltas, not the drawn XP drop widget. Login
+runs on the first logged-in tick (including enabling the plugin while logged in
+and returning to a logged-in session). Rule effects alter temporary rendering
+state; manual show/hide and color tools change saved native preferences.
+
+The plugin does not generate input, change menus, or modify other plugins'
+configuration. The native config is only read during explicit import. Review
+RuneLite's and Jagex's guidelines before attempting Plugin Hub publication;
+visual guidance can be subject to review depending on intended use.
+
+## Validation
+
+All Java source compiled against the RuneLite 1.13.10 client/API with
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 15 automated tests passed and cover
+the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
+placement-key copying, runtime-state persistence, widget movement/hiding,
+overlay hit bounds, and headless Swing card expansion.
+
+A live RuneLite session, actual profile import and full in-game Alt-drag and
+widget-selection behavior still require on-device testing. The Gradle launcher
+was not exercised in this environment.
+
+## Credits
+
+Original Screen Markers code and UI icons from RuneLite tag
+`runelite-parent-1.13.10` under the BSD 2-Clause license:
+https://github.com/runelite/runelite/tree/runelite-parent-1.13.10/runelite-client/src/main/java/net/runelite/client/plugins/screenmarkers
+
+Original copyright notices are retained in the derived Java files. The included
+RuneLite license applies to the reused code/resources; the added implementation
+is also BSD 2-Clause. The Gradle wrapper is from the RuneLite example-plugin
+template.

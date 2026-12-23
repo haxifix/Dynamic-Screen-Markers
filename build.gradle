@@ -1,0 +1,26 @@
+plugins { id 'java' }
+group = 'com.dynamicmarkers'
+version = '0.2.0'
+repositories {
+    maven { url = 'https://repo.runelite.net'; content { includeGroupByRegex("net\\.runelite.*") } }
+    mavenCentral()
+}
+def runeLiteVersion = '1.13.10'
+dependencies {
+    compileOnly 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    compileOnly "net.runelite:client:$runeLiteVersion"
+    testImplementation "net.runelite:client:$runeLiteVersion"
+    testImplementation "net.runelite:jshell:$runeLiteVersion"
+    testImplementation 'junit:junit:4.13.2'
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release.set(11)
+}
+tasks.register('run', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dynamicmarkers.DynamicMarkersLauncher'
+    jvmArgs '-ea'
+    args '--developer-mode', '--debug'
+}

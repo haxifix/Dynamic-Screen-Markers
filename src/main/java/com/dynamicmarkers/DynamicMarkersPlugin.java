@@ -1,0 +1,487 @@
+/*
+ * Copyright (c) 2018, Kamiel, <https://github.com/Kamielvf>
+ * Copyright (c) 2018, Adam <Adam@sigterm.info>
+ * Copyright (c) 2018, Psikoi <https://github.com/psikoi>
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+ * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ * ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+package com.dynamicmarkers;
+
+import com.google.common.base.Strings;
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import java.awt.Color;
+import java.awt.event.MouseEvent;
+import javax.swing.JOptionPane;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Skill;
+import net.runelite.api.events.GameTick;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.StatChanged;
+import net.runelite.client.input.MouseAdapter;
+import java.util.stream.Collectors;
+import javax.inject.Inject;
+import javax.swing.SwingUtilities;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ProfileChanged;
+import net.runelite.client.input.MouseManager;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import com.dynamicmarkers.ui.DynamicMarkersPluginPanel;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
+import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ImageUtil;
+
+@PluginDescriptor(
+	name = "Dynamic Screen Markers",
+	description = "Enable drawing of screen markers on top of the client",
+	tags = {"boxes", "overlay", "panel"}
+)
+public class DynamicMarkersPlugin extends Plugin
+{
+	private static final String PLUGIN_NAME = "Dynamic Screen Markers";
+	private static final String CONFIG_GROUP = "dynamicscreenmarkers";
+	private static final String CONFIG_KEY = "markersV2";
+	private static final String ICON_FILE = "panel_icon.png";
+	private static final String DEFAULT_MARKER_NAME = "Marker";
+	private static final Dimension DEFAULT_SIZE = new Dimension(2, 2);
+
+	@Getter
+	private final List<ScreenMarkerOverlay> screenMarkers = new CopyOnWriteArrayList<>();
+
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
+	private MouseManager mouseManager;
+
+	@Inject
+	private ClientToolbar clientToolbar;
+
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private ScreenMarkerCreationOverlay overlay;
+
+	@Inject
+	private Gson gson;
+
+	@Getter
+	@Inject
+	private ColorPickerManager colorPickerManager;
+
+	@Inject
+	private ScreenMarkerWidgetHighlightOverlay widgetHighlight;
+
+	private ScreenMarkerMouseListener mouseListener;
+	private DynamicMarkersPluginPanel pluginPanel;
+	private NavigationButton navigationButton;
+
+	@Getter(AccessLevel.PACKAGE)
+	private volatile ScreenMarker currentMarker;
+
+	@Getter
+	@Setter
+	private volatile boolean creatingScreenMarker = false;
+
+	@Getter
+	private volatile boolean drawingScreenMarker = false;
+
+	@Getter
+	@Setter
+	private volatile Rectangle selectedWidgetBounds = null;
+	private Point startLocation = null;
+    private Integer pickedWidgetId;
+    private int pickedWidgetChild;
+    @Getter @Setter private volatile Integer selectedWidgetId;
+    @Getter @Setter private volatile int selectedWidgetChild = -1;
+    @Inject private Client client;
+    private final AtomicLong lastId = new AtomicLong(System.currentTimeMillis());
+    private final Map<Skill,Integer> xp = new java.util.EnumMap<>(Skill.class);
+    private volatile boolean active, xpReady, profileChanging;
+    private volatile int generation;
+    private boolean creationListenerRegistered;
+    private String loadError;
+    private final MouseAdapter triggerMouse = new MouseAdapter() {
+        @Override public MouseEvent mouseClicked(MouseEvent e) {
+            if (!e.isConsumed() && !creatingScreenMarker && !e.isAltDown() && SwingUtilities.isLeftMouseButton(e)) {
+                final int x=e.getX(), y=e.getY();
+                dispatch(() -> handleClick(x,y));
+            }
+            return e;
+        }
+    };
+
+	@Override
+	protected void startUp() throws Exception
+	{
+		active=true; generation++; xpReady=false; profileChanging=false;
+		overlayManager.add(overlay);
+		overlayManager.add(widgetHighlight);
+		loadProfile();
+
+		pluginPanel = new DynamicMarkersPluginPanel(this);
+		pluginPanel.rebuild();
+
+		final BufferedImage icon = ImageUtil.loadImageResource(getClass(), ICON_FILE);
+
+		navigationButton = NavigationButton.builder()
+			.tooltip(PLUGIN_NAME)
+			.icon(icon)
+			.priority(5)
+			.panel(pluginPanel)
+			.build();
+
+		clientToolbar.addNavigation(navigationButton);
+
+		mouseListener = new ScreenMarkerMouseListener(this);
+        mouseManager.registerMouseListener(triggerMouse);
+	}
+
+	@Override
+	protected void shutDown() throws Exception
+	{
+		active=false; generation++; xpReady=false;
+        mouseManager.unregisterMouseListener(triggerMouse);
+        overlayManager.remove(overlay);
+		overlayManager.remove(widgetHighlight);
+		overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance);
+		screenMarkers.clear();
+		clientToolbar.removeNavigation(navigationButton);
+		setMouseListenerEnabled(false);
+		creatingScreenMarker = false;
+		drawingScreenMarker = false;
+
+		pluginPanel = null;
+		currentMarker = null;
+		mouseListener = null;
+		navigationButton = null;
+		selectedWidgetBounds = null;
+	}
+
+    @Subscribe
+    public void onProfileChanged(ProfileChanged event) {
+        generation++; profileChanging=true;
+        Runnable reload=()->{
+            if(!active)return;
+            setMouseListenerEnabled(false);
+            creatingScreenMarker=false; drawingScreenMarker=false; currentMarker=null;
+            selectedWidgetBounds=null; selectedWidgetId=null; startLocation=null;
+            overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance);
+            screenMarkers.clear();
+            profileChanging=false; loadProfile();
+            pluginPanel.setCreation(false);
+            pluginPanel.clearExpanded();
+            pluginPanel.rebuild();
+        };
+        if (SwingUtilities.isEventDispatchThread()) reload.run(); else SwingUtilities.invokeLater(reload);
+    }
+
+    public void setMouseListenerEnabled(boolean enabled) {
+        if(mouseListener==null || enabled==creationListenerRegistered)return;
+        if(enabled) mouseManager.registerMouseListener(mouseListener);
+        else mouseManager.unregisterMouseListener(mouseListener);
+        creationListenerRegistered=enabled;
+    }
+
+    private long nextId() {
+        return lastId.updateAndGet(previous -> Math.max(previous+1,System.currentTimeMillis()));
+    }
+
+	public void startCreation(Point location)
+	{
+		startCreation(location, DEFAULT_SIZE);
+
+		// Stop the highlighting so we don't get rectangles around widgets while trying to make normal screen markers
+		if (selectedWidgetBounds == null)
+		{
+			drawingScreenMarker = true;
+		}
+	}
+
+	public void startCreation(Point location, Dimension size)
+	{
+		currentMarker = new ScreenMarker(
+			nextId(),
+			DEFAULT_MARKER_NAME + " " + (screenMarkers.size() + 1),
+			DynamicMarkersPluginPanel.SELECTED_BORDER_THICKNESS,
+			DynamicMarkersPluginPanel.SELECTED_COLOR,
+			DynamicMarkersPluginPanel.SELECTED_FILL_COLOR,
+			true,
+			false
+		);
+
+		pickedWidgetId=selectedWidgetBounds==null?null:selectedWidgetId; pickedWidgetChild=selectedWidgetChild;
+		// Set overlay creator bounds to current position and default size
+		startLocation = location;
+		overlay.setPreferredLocation(location);
+		overlay.setPreferredSize(size);
+	}
+
+	public void finishCreation(boolean aborted)
+	{
+		ScreenMarker marker = currentMarker;
+		if (!aborted && marker != null && !profileChanging && loadError==null)
+		{
+			if (pluginPanel.getCreationPanel().isFollowWidget() && !drawingScreenMarker && pickedWidgetId!=null) {
+                marker.setAnchorWidget(pickedWidgetId); marker.setAnchorChild(pickedWidgetChild);
+                Point pos=overlay.getPreferredLocation();Dimension size=overlay.getPreferredSize();
+                marker.setFallbackX(pos.x);marker.setFallbackY(pos.y);
+                marker.setFallbackWidth(size.width);marker.setFallbackHeight(size.height);
+            }
+			final ScreenMarkerOverlay screenMarkerOverlay = new ScreenMarkerOverlay(marker, client);
+			screenMarkerOverlay.setPreferredLocation(new Point(overlay.getPreferredLocation()));
+			screenMarkerOverlay.setPreferredSize(new Dimension(overlay.getPreferredSize()));
+
+			screenMarkers.add(screenMarkerOverlay);
+			overlayManager.saveOverlay(screenMarkerOverlay);
+			overlayManager.add(screenMarkerOverlay);
+			pluginPanel.rebuild();
+			updateConfig();
+		}
+
+		creatingScreenMarker = false;
+		drawingScreenMarker = false;
+		selectedWidgetBounds = null;
+		startLocation = null;
+		currentMarker = null;
+		setMouseListenerEnabled(false);
+
+		pluginPanel.setCreation(false);
+	}
+
+	public void completeSelection()
+	{
+		pluginPanel.getCreationPanel().unlockConfirm();
+	}
+
+	public void deleteMarker(final ScreenMarkerOverlay marker)
+	{
+		screenMarkers.remove(marker);
+        for(ScreenMarkerOverlay other:screenMarkers) for(TriggerEngine.Rule r:other.getMarker().getRules()) r.effects.removeIf(e->e.target==marker.getMarker().getId());
+		overlayManager.remove(marker);
+		overlayManager.resetOverlay(marker);
+		pluginPanel.rebuild();
+		updateConfig();
+	}
+
+	void resizeMarker(Point point)
+	{
+		drawingScreenMarker = true;
+		Rectangle bounds = new Rectangle(startLocation);
+		bounds.add(point);
+		overlay.setPreferredLocation(bounds.getLocation());
+		overlay.setPreferredSize(new Dimension(Math.max(2,bounds.width),Math.max(2,bounds.height)));
+	}
+
+    public void updateConfig() {
+        if(loadError!=null||profileChanging)return;
+        configManager.setConfiguration(CONFIG_GROUP, CONFIG_KEY,
+            gson.toJson(screenMarkers.stream().map(ScreenMarkerOverlay::getMarker).collect(Collectors.toList())));
+    }
+    public String getLoadError(){return loadError;}
+    static List<ScreenMarker> readMarkers(Gson gson,String json) {
+        if(Strings.isNullOrEmpty(json))return new ArrayList<>();
+        List<ScreenMarker> list=gson.fromJson(json,new TypeToken<ArrayList<ScreenMarker>>(){}.getType());
+        if(list==null) return new ArrayList<>();
+        list.removeIf(Objects::isNull);
+        return list;
+    }
+    private void loadProfile() {
+        loadError=null;
+        try {
+            String json=configManager.getConfiguration(CONFIG_GROUP, CONFIG_KEY);
+            List<ScreenMarker> data=readMarkers(gson,json);
+            Set<Long> ids=new HashSet<>();
+            for(ScreenMarker m:data) {
+                if(!ids.add(m.getId()))throw new IllegalArgumentException("Duplicate marker ID");
+                if(m.getColor()==null || m.getFill()==null)throw new IllegalArgumentException("Missing color");
+                if(m.getName()==null)m.setName("Marker");
+                if(m.getRules()==null)m.setRules(new ArrayList<>());
+                m.getRules().removeIf(r->r==null||r.trigger==null);
+                for(TriggerEngine.Rule r:m.getRules()){
+                    if(r.effects==null)r.effects=new ArrayList<>();
+                    r.effects.removeIf(e->e==null||e.type==null);
+                }
+                lastId.accumulateAndGet(m.getId(),Math::max);
+            }
+            for(ScreenMarker m:data) {
+                for(TriggerEngine.Rule r:m.getRules())r.effects.removeIf(e->!ids.contains(e.target));
+                ScreenMarkerOverlay o=new ScreenMarkerOverlay(m,client);
+                screenMarkers.add(o); overlayManager.add(o);
+            }
+            if(json==null)migrateV1();
+        } catch(RuntimeException ex) {
+            overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance); screenMarkers.clear();
+            loadError="Unable to read saved markers. Changes disabled to protect the configuration.";
+        }
+    }
+    private void migrateV1() {
+        String old=configManager.getConfiguration(CONFIG_GROUP,"markersV1");
+        if(old==null)return;
+        MarkerEngine prior=gson.fromJson(old,MarkerEngine.class);
+        if(prior==null)return;
+        prior.validate();
+        Map<String,ScreenMarker> converted=new HashMap<>();
+        for(MarkerEngine.Marker m:prior.markers) {
+            ScreenMarker n=new ScreenMarker(nextId(),m.name,m.thickness,new Color(m.border,true),new Color(m.fill,true),m.initialVisible,false);
+            converted.put(m.id,n);
+            ScreenMarkerOverlay o=new ScreenMarkerOverlay(n,client);
+            o.setPreferredLocation(new Point(m.x,m.y));o.setPreferredSize(new Dimension(m.width,m.height));
+            overlayManager.saveOverlay(o); overlayManager.add(o); screenMarkers.add(o);
+        }
+        for(MarkerEngine.Marker m:prior.markers)for(MarkerEngine.Rule oldRule:m.rules){
+            TriggerEngine.Rule r=new TriggerEngine.Rule();
+            r.trigger=TriggerEngine.Trigger.valueOf(oldRule.trigger.name());
+            r.enabled=oldRule.enabled;r.skill=oldRule.skill;r.minXp=oldRule.minXp;
+            for(MarkerEngine.Effect oldEffect:oldRule.effects){
+                ScreenMarker target=converted.get(oldEffect.target);if(target==null)continue;
+                TriggerEngine.Effect e=new TriggerEngine.Effect();e.target=target.getId();
+                e.type=TriggerEngine.EffectType.valueOf(oldEffect.type.name());e.color=oldEffect.color;r.effects.add(e);
+            }
+            converted.get(m.id).getRules().add(r);
+        }
+        updateConfig();
+    }
+    static final String[] GEOMETRY_SUFFIXES={"_preferredLocation","_preferredSize","_preferredPosition","_origin","_originX","_originY"};
+    static ScreenMarker copyNativeMarker(ScreenMarker src,long id){
+        ScreenMarker copy=new ScreenMarker(id,src.getName()==null?"Marker":src.getName(),src.getBorderThickness(),
+            src.getColor(),src.getFill(),src.isVisible(),src.isLabelled());
+        copy.setImportedFrom(src.getId());return copy;
+    }
+    static void copyPlacement(String from,String to,java.util.function.Function<String,String> read,
+                              java.util.function.BiConsumer<String,String> write){
+        for(String suffix:GEOMETRY_SUFFIXES){
+            String value=read.apply(from+suffix);
+            if(value!=null)write.accept(to+suffix,value);
+        }
+    }
+    public void importNativeMarkers() {
+        if(loadError!=null||profileChanging)return;
+        try {
+            List<ScreenMarker> existing=readMarkers(gson,configManager.getConfiguration("screenmarkers","markers"));
+            int imported=0, skipped=0, invalid=0;
+            Set<Long> known=new HashSet<>();
+            for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().getImportedFrom()!=null)known.add(o.getMarker().getImportedFrom());
+            for(ScreenMarker src:existing) {
+                if(known.contains(src.getId())){skipped++;continue;}
+                String from="marker"+src.getId();
+                Dimension size=configManager.getConfiguration("runelite",from+"_preferredSize",Dimension.class);
+                Point location=configManager.getConfiguration("runelite",from+"_preferredLocation",Point.class);
+                String position=configManager.getConfiguration("runelite",from+"_preferredPosition");
+                if(size==null||size.width<=0||size.height<=0||(location==null&&position==null)
+                   ||src.getColor()==null||src.getFill()==null||src.getBorderThickness()<0){invalid++;continue;}
+                ScreenMarker copy=copyNativeMarker(src,nextId());
+                ScreenMarkerOverlay o=new ScreenMarkerOverlay(copy,client);
+                copyPlacement(from,o.getName(),key->configManager.getConfiguration("runelite",key),
+                    (key,value)->configManager.setConfiguration("runelite",key,value));
+                overlayManager.add(o);screenMarkers.add(o);known.add(src.getId());imported++;
+            }
+            updateConfig();pluginPanel.rebuild();
+            JOptionPane.showMessageDialog(pluginPanel,"Imported: "+imported+"\nAlready imported: "+skipped+"\nMissing/invalid geometry: "+invalid+
+                "\nOriginal markers are unchanged. Disable the original plugin to avoid duplicate boxes.");
+        } catch(RuntimeException ex) {
+            updateConfig();pluginPanel.rebuild();
+            JOptionPane.showMessageDialog(pluginPanel,"Import stopped. Any successfully copied markers were saved. Original data is unchanged.");
+        }
+    }
+    public ScreenMarker find(long id){
+        for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().getId()==id)return o.getMarker();
+        return null;
+    }
+    public void testRule(TriggerEngine.Rule rule) {
+        if(TriggerEngine.apply(Collections.singletonList(rule),this::find))pluginPanel.refreshIndicators();
+    }
+    public void resetAll() {
+        for(ScreenMarkerOverlay o:screenMarkers)o.getMarker().resetRuntime();
+        pluginPanel.refreshIndicators();
+    }
+    public void detach(ScreenMarkerOverlay o) {
+        ScreenMarker m=o.getMarker();
+        m.setAnchorWidget(null);m.setAnchorChild(-1);
+        o.enableManualPlacement();
+        o.setPreferredLocation(new Point(m.getFallbackX(),m.getFallbackY()));
+        o.setPreferredSize(new Dimension(Math.max(2,m.getFallbackWidth()),Math.max(2,m.getFallbackHeight())));
+        overlayManager.saveOverlay(o);
+        updateConfig();pluginPanel.rebuild();
+    }
+    private void handleClick(int x,int y){
+        List<ScreenMarkerOverlay> list=new ArrayList<>(screenMarkers);
+        for(int i=list.size()-1;i>=0;i--){
+            ScreenMarkerOverlay o=list.get(i);
+            if(o.getMarker().isRuntimeVisible()&&o.getRenderedBounds().contains(x,y)){
+                List<TriggerEngine.Rule> matched=new ArrayList<>();
+                for(TriggerEngine.Rule r:o.getMarker().getRules())if(TriggerEngine.matches(r,TriggerEngine.Trigger.CLICK,"",0))matched.add(r);
+                if(TriggerEngine.apply(matched,this::find))pluginPanel.refreshIndicators();
+                break;
+            }
+        }
+    }
+    private void dispatch(Runnable r){
+        int token=generation;
+        SwingUtilities.invokeLater(()->{if(active&&!profileChanging&&generation==token&&pluginPanel!=null)r.run();});
+    }
+    private void fire(TriggerEngine.Trigger trigger,String skill,int gain) {
+        dispatch(()->{
+            List<TriggerEngine.Rule> matched=new ArrayList<>();
+            for(ScreenMarkerOverlay o:screenMarkers)for(TriggerEngine.Rule r:o.getMarker().getRules())
+                if(TriggerEngine.matches(r,trigger,skill,gain))matched.add(r);
+            if(TriggerEngine.apply(matched,this::find))pluginPanel.refreshIndicators();
+        });
+    }
+    @Subscribe public void onGameStateChanged(GameStateChanged e) {
+        if(e.getGameState()!=GameState.LOGGED_IN){xpReady=false;synchronized(xp){xp.clear();}}
+    }
+    @Subscribe public void onGameTick(GameTick e) {
+        if(!xpReady&&client.getGameState()==GameState.LOGGED_IN){
+            synchronized(xp){xp.clear();for(Skill s:Skill.values())xp.put(s,client.getSkillExperience(s));xpReady=true;}
+            fire(TriggerEngine.Trigger.LOGIN,"",0);
+        }
+    }
+    @Subscribe public void onStatChanged(StatChanged e) {
+        if(!xpReady||client.getGameState()!=GameState.LOGGED_IN||e.getSkill()==null)return;
+        Integer old;synchronized(xp){old=xp.put(e.getSkill(),e.getXp());}
+        if(old!=null&&e.getXp()>old)fire(TriggerEngine.Trigger.XP,e.getSkill().name(),e.getXp()-old);
+    }
+}

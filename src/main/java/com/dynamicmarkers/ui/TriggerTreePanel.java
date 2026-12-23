@@ -1,0 +1,150 @@
+package com.dynamicmarkers.ui;
+
+import com.dynamicmarkers.DynamicMarkersPlugin;
+import com.dynamicmarkers.ScreenMarkerOverlay;
+import com.dynamicmarkers.TriggerEngine;
+import java.awt.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import javax.swing.*;
+import javax.swing.border.*;
+import net.runelite.api.Skill;
+import net.runelite.client.ui.ColorScheme;
+
+/** An expandable tree: one trigger node with ordered effect children. */
+final class TriggerTreePanel extends JPanel {
+    private final DynamicMarkersPlugin plugin;
+    private final ScreenMarkerOverlay marker;
+    private boolean rebuilding;
+
+    TriggerTreePanel(DynamicMarkersPlugin plugin,ScreenMarkerOverlay marker) {
+        this.plugin=plugin;this.marker=marker;
+        setLayout(new BoxLayout(this,BoxLayout.Y_AXIS));
+        setBackground(ColorScheme.DARKER_GRAY_COLOR);
+        setBorder(new EmptyBorder(0,7,7,7));
+        rebuild();
+    }
+    private JButton button(String text,String tooltip,Runnable action){
+        JButton b=new JButton(text);
+        b.setMargin(new Insets(2,4,2,4));
+        b.setToolTipText(tooltip);
+        b.addActionListener(e->action.run());
+        return b;
+    }
+    private JPanel column(){
+        JPanel p=new JPanel();p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));p.setOpaque(false);
+        return p;
+    }
+    private JPanel row(){
+        JPanel p=new JPanel(new FlowLayout(FlowLayout.LEFT,3,1));p.setOpaque(false);
+        return p;
+    }
+    private void addLine(JPanel p,JComponent c) {
+        c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        p.add(c);
+    }
+    private void compact(JComponent c){
+        c.setMinimumSize(new Dimension(0,c.getPreferredSize().height));
+        c.setMaximumSize(new Dimension(Integer.MAX_VALUE,c.getPreferredSize().height));
+    }
+    private void save(){if(!rebuilding)plugin.updateConfig();}
+    private void saveRebuild(){plugin.updateConfig();rebuild();}
+    private List<TriggerEngine.Rule> rules(){return marker.getMarker().getRules();}
+
+    void rebuild(){
+        rebuilding=true;removeAll();
+        if(marker.getMarker().getAnchorWidget()!=null){
+            JPanel anchor=row();anchor.add(new JLabel("Following widget"));
+            anchor.add(button("Detach","Return to original placement",()->plugin.detach(marker)));
+            addLine(this,anchor);
+        }
+        JPanel head=new JPanel(new BorderLayout());head.setOpaque(false);
+        JLabel heading=new JLabel("Triggers");heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        head.add(heading,BorderLayout.WEST);
+        head.add(button("+ Trigger","Add a trigger",()->{rules().add(new TriggerEngine.Rule());saveRebuild();}),BorderLayout.EAST);
+        addLine(this,head);add(Box.createVerticalStrut(4));
+        if(rules().isEmpty()){
+            JLabel empty=new JLabel("No triggers");empty.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+            addLine(this,empty);
+        }
+        for(TriggerEngine.Rule rule:new ArrayList<>(rules())){
+            addLine(this,triggerNode(rule));
+            add(Box.createVerticalStrut(6));
+        }
+        rebuilding=false;revalidate();repaint();
+    }
+    private JPanel triggerNode(TriggerEngine.Rule rule){
+        JPanel node=column();
+        node.setBackground(ColorScheme.DARK_GRAY_COLOR);node.setOpaque(true);
+        node.setBorder(new CompoundBorder(new MatteBorder(0,2,0,0,ColorScheme.LIGHT_GRAY_COLOR.darker()),new EmptyBorder(4,5,4,3)));
+        JPanel title=new JPanel(new BorderLayout());title.setOpaque(false);
+        JCheckBox enabled=new JCheckBox();enabled.setOpaque(false);enabled.setSelected(rule.enabled);
+        enabled.setToolTipText("Enable/disable trigger");enabled.addActionListener(e->{rule.enabled=enabled.isSelected();save();});
+        title.add(enabled,BorderLayout.WEST);
+        JComboBox<TriggerEngine.Trigger> types=new JComboBox<>(TriggerEngine.Trigger.values());
+        types.setSelectedItem(rule.trigger);types.setToolTipText("Trigger");
+        types.addActionListener(e->{rule.trigger=(TriggerEngine.Trigger)types.getSelectedItem();saveRebuild();});
+        title.add(types,BorderLayout.CENTER);
+        title.add(button("×","Remove trigger and effects",()->{rules().remove(rule);saveRebuild();}),BorderLayout.EAST);
+        addLine(node,title);
+        if(rule.trigger==TriggerEngine.Trigger.XP){
+            String[] skills=new String[Skill.values().length+1];skills[0]="ANY";
+            for(int i=0;i<Skill.values().length;i++)skills[i+1]=Skill.values()[i].name();
+            JComboBox<String> skill=new JComboBox<>(skills);skill.setSelectedItem(rule.skill);
+            skill.addActionListener(e->{rule.skill=(String)skill.getSelectedItem();save();});
+            addLine(node,new JLabel("XP skill"));compact(skill);addLine(node,skill);
+            JSpinner min=new JSpinner(new SpinnerNumberModel(Math.max(1,rule.minXp),1,Integer.MAX_VALUE,1));
+            min.addChangeListener(e->{rule.minXp=(Integer)min.getValue();save();});
+            addLine(node,new JLabel("Minimum XP gain"));compact(min);addLine(node,min);
+        }
+        JPanel children=column();children.setBorder(new CompoundBorder(new MatteBorder(0,1,0,0,ColorScheme.LIGHT_GRAY_COLOR.darker()),new EmptyBorder(2,7,1,0)));
+        for(int i=0;i<rule.effects.size();i++){
+            addLine(children,effectNode(rule,rule.effects.get(i),i));children.add(Box.createVerticalStrut(5));
+        }
+        JPanel actions=row();
+        actions.add(button("+ Effect","Append an effect to this trigger",()->{
+            TriggerEngine.Effect effect=new TriggerEngine.Effect();effect.target=marker.getMarker().getId();
+            rule.effects.add(effect);saveRebuild();
+        }));
+        actions.add(button("Test","Run this trigger's saved effects",()->plugin.testRule(rule)));
+        addLine(children,actions);
+        addLine(node,children);return node;
+    }
+    private JPanel effectNode(TriggerEngine.Rule rule,TriggerEngine.Effect effect,int index){
+        JPanel item=column();
+        JPanel header=new JPanel(new BorderLayout(2,0));header.setOpaque(false);
+        JLabel branch=new JLabel("└ "+(index+1));header.add(branch,BorderLayout.WEST);
+        JComboBox<TriggerEngine.EffectType> effectType=new JComboBox<>(TriggerEngine.EffectType.values());
+        effectType.setSelectedItem(effect.type);
+        effectType.addActionListener(e->{effect.type=(TriggerEngine.EffectType)effectType.getSelectedItem();saveRebuild();});
+        header.add(effectType,BorderLayout.CENTER);
+        addLine(item,header);
+        List<Target> targets=new ArrayList<>();
+        for(ScreenMarkerOverlay o:plugin.getScreenMarkers())targets.add(new Target(o));
+        JComboBox<Target> target=new JComboBox<>(targets.toArray(new Target[0]));
+        for(Target t:targets)if(t.id==effect.target)target.setSelectedItem(t);
+        target.setToolTipText("Target marker");
+        target.addActionListener(e->{Target t=(Target)target.getSelectedItem();if(t!=null){effect.target=t.id;save();}});
+        compact(target);addLine(item,target);
+        JPanel controls=row();
+        JButton up=button("↑","Move effect earlier",()->{Collections.swap(rule.effects,index,index-1);saveRebuild();});
+        up.setEnabled(index>0);controls.add(up);
+        JButton down=button("↓","Move effect later",()->{Collections.swap(rule.effects,index,index+1);saveRebuild();});
+        down.setEnabled(index+1<rule.effects.size());controls.add(down);
+        controls.add(button("×","Remove effect",()->{rule.effects.remove(effect);saveRebuild();}));
+        if(effect.type==TriggerEngine.EffectType.COLOR){
+            JButton color=button("Color","Choose temporary border color",()->{
+                Color c=JColorChooser.showDialog(this,"Effect border color",new Color(effect.color,true));
+                if(c!=null){effect.color=c.getRGB();saveRebuild();}
+            });
+            color.setForeground(new Color(effect.color,true));controls.add(color);
+        }
+        addLine(item,controls);return item;
+    }
+    private static final class Target {
+        final ScreenMarkerOverlay overlay;final long id;
+        Target(ScreenMarkerOverlay overlay){this.overlay=overlay;id=overlay.getMarker().getId();}
+        @Override public String toString(){return overlay.getMarker().getName();}
+    }
+}
