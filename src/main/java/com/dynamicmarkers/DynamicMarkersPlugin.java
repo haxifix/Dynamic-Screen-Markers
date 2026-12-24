@@ -44,7 +44,6 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.awt.Color;
-import java.awt.event.MouseEvent;
 import javax.swing.JOptionPane;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
@@ -52,7 +51,6 @@ import net.runelite.api.Skill;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.StatChanged;
-import net.runelite.client.input.MouseAdapter;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -143,15 +141,10 @@ public class DynamicMarkersPlugin extends Plugin
     private volatile int generation;
     private boolean creationListenerRegistered;
     private String loadError;
-    private final MouseAdapter triggerMouse = new MouseAdapter() {
-        @Override public MouseEvent mouseClicked(MouseEvent e) {
-            if (!e.isConsumed() && !creatingScreenMarker && !e.isAltDown() && SwingUtilities.isLeftMouseButton(e)) {
-                final int x=e.getX(), y=e.getY();
-                dispatch(() -> handleClick(x,y));
-            }
-            return e;
-        }
-    };
+    private final MarkerPressListener triggerMouse = new MarkerPressListener(
+        () -> creatingScreenMarker,
+        (x,y) -> dispatch(() -> handleClick(x,y))
+    );
 
 	@Override
 	protected void startUp() throws Exception

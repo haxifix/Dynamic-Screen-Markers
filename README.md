@@ -1,4 +1,4 @@
-# Dynamic Screen Markers v0.2.0
+# Dynamic Screen Markers v0.2.1
 
 An independent RuneLite developer plugin built from the actual BSD-licensed
 Screen Markers implementation in RuneLite 1.13.10, with a nested trigger/effect
@@ -81,7 +81,7 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
 5. Collapse the panel if desired. Click inside Marker 1 in the game or use Test.
 6. Marker 1 disappears and Marker 2 appears. Reset restores both original states.
 
-Normal clicks pass through to the game without synthetic input. Alt-click,
+On click rules now run once on the left-button press inside a marker, even if the mouse moves before release. Movement, held-button drags and mouse release do not trigger additional effects. Normal clicks pass through to the game without synthetic input. Alt-click,
 creation clicks and consumed clicks do not run rules. Only the topmost visible
 marker with a matching rendered rectangle receives a click trigger. XP and
 login triggers can activate while their source marker is hidden. XP drops are
@@ -98,10 +98,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 15 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 20 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, and headless Swing card expansion.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, and input filtering.
 
 A live RuneLite session, actual profile import and full in-game Alt-drag and
 widget-selection behavior still require on-device testing. The Gradle launcher
