@@ -49,16 +49,19 @@ public class ScreenMarker
     private int fallbackX, fallbackY, fallbackWidth, fallbackHeight;
     private transient volatile Boolean runtimeVisibility;
     private transient volatile Color runtimeColor;
+    private transient volatile Color runtimeFill;
     private transient volatile boolean preview;
 
     public ScreenMarker(long id, String name, int borderThickness, Color color, Color fill, boolean visible, boolean labelled) {
         this.id=id; this.name=name; this.borderThickness=borderThickness; this.color=color; this.fill=fill;
         this.visible=visible; this.labelled=labelled;
     }
-    public boolean isRuntimeVisible(){ return runtimeVisibility == null ? visible : runtimeVisibility; }
+    public boolean isRuntimeVisible(){ Boolean value=runtimeVisibility; return value==null?visible:value; }
     public boolean isRendered(){ return isRuntimeVisible() || preview; }
-    public Color getRuntimeColor(){ return runtimeColor == null ? color : runtimeColor; }
-    public void resetRuntime(){ runtimeVisibility=null; runtimeColor=null; }
+    public Color getRuntimeColor(){ Color value=runtimeColor; return value==null?color:value; }
+    public Color getRuntimeFill(){ Color value=runtimeFill; return value==null?fill:value; }
+    public void resetRuntime(){ runtimeVisibility=null; runtimeColor=null; runtimeFill=null; }
     public void setVisible(boolean visible){ this.visible=visible; this.runtimeVisibility=null; }
     public void setColor(Color color){ this.color=color; this.runtimeColor=null; }
+    public void setFill(Color fill){ this.fill=fill; this.runtimeFill=null; }
 }

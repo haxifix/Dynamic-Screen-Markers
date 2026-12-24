@@ -16,9 +16,11 @@ public final class TriggerEngine {
     }
     public enum EffectType {
         HIDE("Hide marker"), SHOW("Show marker"), TOGGLE("Toggle marker"),
-        COLOR("Change border color"), RESET("Reset marker");
+        COLOR("Change border color"), FILL_COLOR("Change fill color"),
+        WAIT("Wait X game ticks"), RESET("Reset marker");
         private final String label;
         EffectType(String label){this.label=label;}
+        public boolean requiresTarget(){return this!=WAIT;}
         @Override public String toString(){return label;}
     }
     public static final class Rule {
@@ -32,25 +34,25 @@ public final class TriggerEngine {
         public EffectType type=EffectType.HIDE;
         public long target;
         public int color=0xffffbd54;
+        public int ticks=1;
     }
     public static boolean matches(Rule r,Trigger t,String skill,int xp) {
         return r.enabled && r.trigger==t && (t!=Trigger.XP ||
             (xp>=Math.max(1,r.minXp) && ("ANY".equals(r.skill) || skill.equals(r.skill))));
     }
-    public static boolean apply(List<Rule> rules,LongFunction<ScreenMarker> find) {
-        boolean ran=false;
-        for(Rule rule:rules) for(Effect e:rule.effects) {
-            ScreenMarker m=find.apply(e.target);
-            if(m==null || e.type==null)continue;
-            switch(e.type) {
-                case HIDE: m.setRuntimeVisibility(false); break;
-                case SHOW: m.setRuntimeVisibility(true); break;
-                case TOGGLE: m.setRuntimeVisibility(!m.isRuntimeVisible()); break;
-                case COLOR: m.setRuntimeColor(new Color(e.color,true)); break;
-                case RESET: m.resetRuntime(); break;
-            }
-            ran=true;
+    static boolean applyEffect(Effect e,LongFunction<ScreenMarker> find) {
+        if(e.type==null || !e.type.requiresTarget())return false;
+        ScreenMarker m=find.apply(e.target);
+        if(m==null)return false;
+        switch(e.type) {
+            case HIDE: m.setRuntimeVisibility(false); break;
+            case SHOW: m.setRuntimeVisibility(true); break;
+            case TOGGLE: m.setRuntimeVisibility(!m.isRuntimeVisible()); break;
+            case COLOR: m.setRuntimeColor(new Color(e.color,true)); break;
+            case FILL_COLOR: m.setRuntimeFill(new Color(e.color,true)); break;
+            case RESET: m.resetRuntime(); break;
+            default: return false;
         }
-        return ran;
+        return true;
     }
 }

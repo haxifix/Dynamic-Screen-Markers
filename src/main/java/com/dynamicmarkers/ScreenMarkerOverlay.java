@@ -96,7 +96,7 @@ public class ScreenMarkerOverlay extends Overlay
 
 		screenMarkerRenderable.setBorderThickness(marker.getBorderThickness());
 		screenMarkerRenderable.setColor(marker.getRuntimeColor());
-		screenMarkerRenderable.setFill(marker.getFill());
+		screenMarkerRenderable.setFill(marker.getRuntimeFill());
 		screenMarkerRenderable.setStroke(new BasicStroke(marker.getBorderThickness()));
 		screenMarkerRenderable.setSize(preferredSize);
 		screenMarkerRenderable.setLabel(marker.isLabelled() ? marker.getName() : "");

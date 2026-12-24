@@ -21,7 +21,7 @@ public class TriggerEngineTest {
         TriggerEngine.Rule r=new TriggerEngine.Rule();
         r.effects.add(effect(TriggerEngine.EffectType.HIDE,1));
         r.effects.add(effect(TriggerEngine.EffectType.SHOW,2));
-        assertTrue(TriggerEngine.apply(Collections.singletonList(r),this::find));
+        assertTrue(new EffectSequencer().start(Collections.singletonList(r),this::find));
         assertFalse(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
         assertTrue(a.isVisible());assertFalse(b.isVisible());
         a.resetRuntime();b.resetRuntime();assertTrue(a.isRuntimeVisible());assertFalse(b.isRuntimeVisible());
@@ -38,10 +38,10 @@ public class TriggerEngineTest {
         r.effects.add(effect(TriggerEngine.EffectType.SHOW,2));r.effects.add(effect(TriggerEngine.EffectType.TOGGLE,2));
         TriggerEngine.Effect color=effect(TriggerEngine.EffectType.COLOR,1);color.color=0xffff0000;r.effects.add(color);
         r.effects.add(effect(TriggerEngine.EffectType.HIDE,99));
-        assertTrue(TriggerEngine.apply(Collections.singletonList(r),this::find));
+        assertTrue(new EffectSequencer().start(Collections.singletonList(r),this::find));
         assertFalse(b.isRuntimeVisible());assertEquals(Color.RED,a.getRuntimeColor());assertEquals(Color.GREEN,a.getColor());
         r.effects.clear();r.effects.add(effect(TriggerEngine.EffectType.RESET,1));
-        TriggerEngine.apply(Collections.singletonList(r),this::find);assertEquals(Color.GREEN,a.getRuntimeColor());
+        new EffectSequencer().start(Collections.singletonList(r),this::find);assertEquals(Color.GREEN,a.getRuntimeColor());
     }
     @Test public void ordinaryOverlayUsesItsOwnIdAndBounds(){
         ScreenMarkerOverlay o=new ScreenMarkerOverlay(a,null);

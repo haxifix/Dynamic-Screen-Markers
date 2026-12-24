@@ -138,6 +138,7 @@ public class DynamicMarkersPlugin extends Plugin
     private final AtomicLong lastId = new AtomicLong(System.currentTimeMillis());
     private final Map<Skill,Integer> xp = new java.util.EnumMap<>(Skill.class);
     private volatile boolean active, xpReady, profileChanging;
+    private final EffectSequencer sequencer=new EffectSequencer();
     private volatile int generation;
     private boolean creationListenerRegistered;
     private String loadError;
@@ -149,7 +150,7 @@ public class DynamicMarkersPlugin extends Plugin
 	@Override
 	protected void startUp() throws Exception
 	{
-		active=true; generation++; xpReady=false; profileChanging=false;
+		active=true; generation++; xpReady=false; profileChanging=false; sequencer.clear();
 		overlayManager.add(overlay);
 		overlayManager.add(widgetHighlight);
 		loadProfile();
@@ -175,7 +176,7 @@ public class DynamicMarkersPlugin extends Plugin
 	@Override
 	protected void shutDown() throws Exception
 	{
-		active=false; generation++; xpReady=false;
+		active=false; generation++; xpReady=false; sequencer.clear();
         mouseManager.unregisterMouseListener(triggerMouse);
         overlayManager.remove(overlay);
 		overlayManager.remove(widgetHighlight);
@@ -195,7 +196,7 @@ public class DynamicMarkersPlugin extends Plugin
 
     @Subscribe
     public void onProfileChanged(ProfileChanged event) {
-        generation++; profileChanging=true;
+        generation++; profileChanging=true; sequencer.clear();
         Runnable reload=()->{
             if(!active)return;
             setMouseListenerEnabled(false);
@@ -292,7 +293,8 @@ public class DynamicMarkersPlugin extends Plugin
 	public void deleteMarker(final ScreenMarkerOverlay marker)
 	{
 		screenMarkers.remove(marker);
-        for(ScreenMarkerOverlay other:screenMarkers) for(TriggerEngine.Rule r:other.getMarker().getRules()) r.effects.removeIf(e->e.target==marker.getMarker().getId());
+        for(TriggerEngine.Rule r:marker.getMarker().getRules())sequencer.cancel(r);
+        for(ScreenMarkerOverlay other:screenMarkers) for(TriggerEngine.Rule r:other.getMarker().getRules()) r.effects.removeIf(e->e.type.requiresTarget()&&e.target==marker.getMarker().getId());
 		overlayManager.remove(marker);
 		overlayManager.resetOverlay(marker);
 		pluginPanel.rebuild();
@@ -340,7 +342,7 @@ public class DynamicMarkersPlugin extends Plugin
                 lastId.accumulateAndGet(m.getId(),Math::max);
             }
             for(ScreenMarker m:data) {
-                for(TriggerEngine.Rule r:m.getRules())r.effects.removeIf(e->!ids.contains(e.target));
+                for(TriggerEngine.Rule r:m.getRules())r.effects.removeIf(e->e.type.requiresTarget()&&!ids.contains(e.target));
                 ScreenMarkerOverlay o=new ScreenMarkerOverlay(m,client);
                 screenMarkers.add(o); overlayManager.add(o);
             }
@@ -424,9 +426,11 @@ public class DynamicMarkersPlugin extends Plugin
         return null;
     }
     public void testRule(TriggerEngine.Rule rule) {
-        if(TriggerEngine.apply(Collections.singletonList(rule),this::find))pluginPanel.refreshIndicators();
+        if(sequencer.start(Collections.singletonList(rule),this::find))pluginPanel.refreshIndicators();
     }
+    public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);}
     public void resetAll() {
+        sequencer.clear();
         for(ScreenMarkerOverlay o:screenMarkers)o.getMarker().resetRuntime();
         pluginPanel.refreshIndicators();
     }
@@ -446,7 +450,7 @@ public class DynamicMarkersPlugin extends Plugin
             if(o.getMarker().isRuntimeVisible()&&o.getRenderedBounds().contains(x,y)){
                 List<TriggerEngine.Rule> matched=new ArrayList<>();
                 for(TriggerEngine.Rule r:o.getMarker().getRules())if(TriggerEngine.matches(r,TriggerEngine.Trigger.CLICK,"",0))matched.add(r);
-                if(TriggerEngine.apply(matched,this::find))pluginPanel.refreshIndicators();
+                if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
                 break;
             }
         }
@@ -460,14 +464,20 @@ public class DynamicMarkersPlugin extends Plugin
             List<TriggerEngine.Rule> matched=new ArrayList<>();
             for(ScreenMarkerOverlay o:screenMarkers)for(TriggerEngine.Rule r:o.getMarker().getRules())
                 if(TriggerEngine.matches(r,trigger,skill,gain))matched.add(r);
-            if(TriggerEngine.apply(matched,this::find))pluginPanel.refreshIndicators();
+            if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
         });
     }
     @Subscribe public void onGameStateChanged(GameStateChanged e) {
-        if(e.getGameState()!=GameState.LOGGED_IN){xpReady=false;synchronized(xp){xp.clear();}}
+        if(e.getGameState()!=GameState.LOGGED_IN){
+            xpReady=false;synchronized(xp){xp.clear();}
+            // Region loading is not a logout; pending effects still wait for actual ticks.
+            if(e.getGameState()!=GameState.LOADING)dispatch(sequencer::clear);
+        }
     }
     @Subscribe public void onGameTick(GameTick e) {
-        if(!xpReady&&client.getGameState()==GameState.LOGGED_IN){
+        if(client.getGameState()!=GameState.LOGGED_IN)return;
+        dispatch(()->{if(sequencer.onTick(this::find))pluginPanel.refreshIndicators();});
+        if(!xpReady){
             synchronized(xp){xp.clear();for(Skill s:Skill.values())xp.put(s,client.getSkillExperience(s));xpReady=true;}
             fire(TriggerEngine.Trigger.LOGIN,"",0);
         }

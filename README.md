@@ -1,4 +1,4 @@
-# Dynamic Screen Markers v0.2.1
+# Dynamic Screen Markers v0.3.0
 
 An independent RuneLite developer plugin built from the actual BSD-licensed
 Screen Markers implementation in RuneLite 1.13.10, with a nested trigger/effect
@@ -63,13 +63,26 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
   or On login. Checkbox enables/disables it. XP allows a skill filter and a
   minimum XP increase. Changes save immediately.
 - **+ Effect** below that trigger adds an indented child with an effect dropdown,
-  a target-marker dropdown, an optional color picker, and up/down/delete controls.
-  Effects run in displayed order. Each trigger owns its own independent list.
+  a target-marker dropdown when needed, an optional color picker, and
+  up/down/delete controls. Effects run in displayed order. Each trigger owns
+  its own independent list.
+- **Change fill color** changes the target marker's temporary fill color.
+  Choose a color and opacity (0 is transparent; 255 is opaque). The saved
+  original fill is unchanged. Reset restores it.
+- **Wait X game ticks** has a tick count instead of a marker target. It pauses
+  only the current effect sequence. Each activation starts an independent
+  sequence using a snapshot of the effect list. Wait uses actual logged-in
+  GameTick events, not milliseconds, and resumes on the Nth subsequent tick.
+  Multiple waits and simultaneous activations are supported.
+  Removing or disabling the source trigger, removing its owner, resetting all,
+  changing profiles, logging out/hopping or disabling the plugin cancels
+  unfinished sequences. Edits to effects apply to subsequent activations.
+  The Test button obeys waits too; waits advance only on logged-in ticks.
 - **Test** runs the selected rule's effects (even if the trigger is disabled).
 - Remove a trigger to remove its children. Deleting a target marker removes
   effects that pointed to it; renaming does not break ID-based references.
 - Multiple triggers per marker are supported. There is no recursive triggering.
-- The Reset button restores temporary visibility and border color to their
+- The Reset button cancels pending sequences and restores temporary visibility and border/fill color to their
   saved native-style settings.
 
 ## Example: click first marker, reveal second
@@ -90,6 +103,15 @@ runs on the first logged-in tick (including enabling the plugin while logged in
 and returning to a logged-in session). Rule effects alter temporary rendering
 state; manual show/hide and color tools change saved native preferences.
 
+### Example with a delay
+
+1. On click: Hide marker → Marker 1.
+2. Wait X game ticks → 3.
+3. Show marker → Marker 2.
+
+Marker 1 hides immediately; Marker 2 appears on the third subsequent game tick.
+Other triggers continue executing during the wait.
+
 The plugin does not generate input, change menus, or modify other plugins'
 configuration. The native config is only read during explicit import. Review
 RuneLite's and Jagex's guidelines before attempting Plugin Hub publication;
@@ -98,10 +120,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 20 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 30 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, and input filtering.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, and effect editor parameters.
 
 A live RuneLite session, actual profile import and full in-game Alt-drag and
 widget-selection behavior still require on-device testing. The Gradle launcher

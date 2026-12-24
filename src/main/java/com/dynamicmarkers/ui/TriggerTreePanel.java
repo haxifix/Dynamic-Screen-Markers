@@ -80,13 +80,13 @@ final class TriggerTreePanel extends JPanel {
         node.setBorder(new CompoundBorder(new MatteBorder(0,2,0,0,ColorScheme.LIGHT_GRAY_COLOR.darker()),new EmptyBorder(4,5,4,3)));
         JPanel title=new JPanel(new BorderLayout());title.setOpaque(false);
         JCheckBox enabled=new JCheckBox();enabled.setOpaque(false);enabled.setSelected(rule.enabled);
-        enabled.setToolTipText("Enable/disable trigger");enabled.addActionListener(e->{rule.enabled=enabled.isSelected();save();});
+        enabled.setToolTipText("Enable/disable trigger");enabled.addActionListener(e->{rule.enabled=enabled.isSelected();if(!rule.enabled)plugin.cancelRule(rule);save();});
         title.add(enabled,BorderLayout.WEST);
         JComboBox<TriggerEngine.Trigger> types=new JComboBox<>(TriggerEngine.Trigger.values());
         types.setSelectedItem(rule.trigger);types.setToolTipText("Trigger");
         types.addActionListener(e->{rule.trigger=(TriggerEngine.Trigger)types.getSelectedItem();saveRebuild();});
         title.add(types,BorderLayout.CENTER);
-        title.add(button("×","Remove trigger and effects",()->{rules().remove(rule);saveRebuild();}),BorderLayout.EAST);
+        title.add(button("×","Remove trigger and effects",()->{plugin.cancelRule(rule);rules().remove(rule);saveRebuild();}),BorderLayout.EAST);
         addLine(node,title);
         if(rule.trigger==TriggerEngine.Trigger.XP){
             String[] skills=new String[Skill.values().length+1];skills[0]="ANY";
@@ -117,30 +117,61 @@ final class TriggerTreePanel extends JPanel {
         JLabel branch=new JLabel("└ "+(index+1));header.add(branch,BorderLayout.WEST);
         JComboBox<TriggerEngine.EffectType> effectType=new JComboBox<>(TriggerEngine.EffectType.values());
         effectType.setSelectedItem(effect.type);
-        effectType.addActionListener(e->{effect.type=(TriggerEngine.EffectType)effectType.getSelectedItem();saveRebuild();});
+        effectType.addActionListener(e->{
+            TriggerEngine.EffectType selected=(TriggerEngine.EffectType)effectType.getSelectedItem();
+            if(selected==TriggerEngine.EffectType.FILL_COLOR && effect.type!=selected) {
+                effect.color=(effect.color&0x00ffffff)|0x4b000000;
+            }
+            effect.type=selected;
+            if(selected.requiresTarget() && plugin.find(effect.target)==null)effect.target=marker.getMarker().getId();
+            saveRebuild();
+        });
         header.add(effectType,BorderLayout.CENTER);
         addLine(item,header);
-        List<Target> targets=new ArrayList<>();
-        for(ScreenMarkerOverlay o:plugin.getScreenMarkers())targets.add(new Target(o));
-        JComboBox<Target> target=new JComboBox<>(targets.toArray(new Target[0]));
-        for(Target t:targets)if(t.id==effect.target)target.setSelectedItem(t);
-        target.setToolTipText("Target marker");
-        target.addActionListener(e->{Target t=(Target)target.getSelectedItem();if(t!=null){effect.target=t.id;save();}});
-        compact(target);addLine(item,target);
+        if(effect.type==TriggerEngine.EffectType.WAIT){
+            addLine(item,new JLabel("Game ticks (1 or more)"));
+            JSpinner ticks=new JSpinner(new SpinnerNumberModel(Math.max(1,effect.ticks),1,Integer.MAX_VALUE,1));
+            ticks.setToolTipText("Wait this many game ticks before the next effect");
+            ticks.addChangeListener(e->{effect.ticks=(Integer)ticks.getValue();save();});
+            compact(ticks);addLine(item,ticks);
+        } else {
+            List<Target> targets=new ArrayList<>();
+            for(ScreenMarkerOverlay o:plugin.getScreenMarkers())targets.add(new Target(o));
+            JComboBox<Target> target=new JComboBox<>(targets.toArray(new Target[0]));
+            for(Target t:targets)if(t.id==effect.target)target.setSelectedItem(t);
+            target.setToolTipText("Target marker");
+            target.addActionListener(e->{Target t=(Target)target.getSelectedItem();if(t!=null){effect.target=t.id;save();}});
+            compact(target);addLine(item,target);
+        }
         JPanel controls=row();
         JButton up=button("↑","Move effect earlier",()->{Collections.swap(rule.effects,index,index-1);saveRebuild();});
         up.setEnabled(index>0);controls.add(up);
         JButton down=button("↓","Move effect later",()->{Collections.swap(rule.effects,index,index+1);saveRebuild();});
         down.setEnabled(index+1<rule.effects.size());controls.add(down);
         controls.add(button("×","Remove effect",()->{rule.effects.remove(effect);saveRebuild();}));
-        if(effect.type==TriggerEngine.EffectType.COLOR){
-            JButton color=button("Color","Choose temporary border color",()->{
-                Color c=JColorChooser.showDialog(this,"Effect border color",new Color(effect.color,true));
-                if(c!=null){effect.color=c.getRGB();saveRebuild();}
+        if(effect.type==TriggerEngine.EffectType.COLOR || effect.type==TriggerEngine.EffectType.FILL_COLOR){
+            boolean fill=effect.type==TriggerEngine.EffectType.FILL_COLOR;
+            JButton color=button("Color",fill?"Choose temporary fill color":"Choose temporary border color",()->{
+                Color c=JColorChooser.showDialog(this,fill?"Effect fill color":"Effect border color",new Color(effect.color,true));
+                if(c!=null){
+                    effect.color=fill?(effect.color&0xff000000)|(c.getRGB()&0x00ffffff):c.getRGB();
+                    saveRebuild();
+                }
             });
-            color.setForeground(new Color(effect.color,true));controls.add(color);
+            color.setForeground(new Color(effect.color&0xffffff));controls.add(color);
         }
-        addLine(item,controls);return item;
+        addLine(item,controls);
+        if(effect.type==TriggerEngine.EffectType.FILL_COLOR){
+            addLine(item,new JLabel("Fill opacity (0–255)"));
+            JSpinner opacity=new JSpinner(new SpinnerNumberModel((effect.color>>>24)&255,0,255,1));
+            opacity.setToolTipText("0 = transparent, 255 = opaque");
+            opacity.addChangeListener(e->{
+                effect.color=(effect.color&0x00ffffff)|(((Integer)opacity.getValue())<<24);
+                save();
+            });
+            compact(opacity);addLine(item,opacity);
+        }
+        return item;
     }
     private static final class Target {
         final ScreenMarkerOverlay overlay;final long id;

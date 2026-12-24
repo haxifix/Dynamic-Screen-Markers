@@ -321,13 +321,13 @@ class ScreenMarkerPanel extends JPanel
 			@Override
 			public void mouseEntered(MouseEvent mouseEvent)
 			{
-				fillColorIndicator.setIcon(marker.getMarker().getFill().getAlpha() == 0 ? NO_FILL_COLOR_HOVER_ICON : FILL_COLOR_HOVER_ICON);
+				fillColorIndicator.setIcon(marker.getMarker().getRuntimeFill().getAlpha() == 0 ? NO_FILL_COLOR_HOVER_ICON : FILL_COLOR_HOVER_ICON);
 			}
 
 			@Override
 			public void mouseExited(MouseEvent mouseEvent)
 			{
-				fillColorIndicator.setIcon(marker.getMarker().getFill().getAlpha() == 0 ? NO_FILL_COLOR_ICON : FILL_COLOR_ICON);
+				fillColorIndicator.setIcon(marker.getMarker().getRuntimeFill().getAlpha() == 0 ? NO_FILL_COLOR_ICON : FILL_COLOR_ICON);
 			}
 		});
 
@@ -515,7 +515,7 @@ class ScreenMarkerPanel extends JPanel
 		}
 	}
 
-	public void refreshIndicators(){visible=marker.getMarker().isRuntimeVisible(); if(visible)marker.getMarker().setPreview(false); updateVisibility(); updateBorder();}
+	public void refreshIndicators(){visible=marker.getMarker().isRuntimeVisible(); if(visible)marker.getMarker().setPreview(false); updateVisibility(); updateBorder(); updateFill();}
 
 	private void updateVisibility()
 	{
@@ -531,7 +531,7 @@ class ScreenMarkerPanel extends JPanel
 
 	private void updateFill()
 	{
-		final boolean isFullyTransparent = marker.getMarker().getFill().getAlpha() == 0;
+		final boolean isFullyTransparent = marker.getMarker().getRuntimeFill().getAlpha() == 0;
 
 		if (isFullyTransparent)
 		{
@@ -539,7 +539,7 @@ class ScreenMarkerPanel extends JPanel
 		}
 		else
 		{
-			Color color = marker.getMarker().getFill();
+			Color color = marker.getMarker().getRuntimeFill();
 			Color fullColor = new Color(color.getRed(), color.getGreen(), color.getBlue());
 			fillColorIndicator.setBorder(new MatteBorder(0, 0, 3, 0, fullColor));
 		}
