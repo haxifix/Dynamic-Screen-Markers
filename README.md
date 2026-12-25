@@ -57,11 +57,18 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
 ## Context-sensitive groups
 
 - Click **+ Group** to name and create a group. Its header contains a collapse
+  button, group name, compact rename (pencil) and delete icons, a marker add
   button, a manual enable checkbox, and an Active/Waiting/Disabled status.
 - Open the group and choose **Enable when**. Available conditions are Always,
-  Inventory, Equipment, Prayer, Magic, Combat, Skills, and Quest list.
+  Inventory, Equipment, Prayer, Magic, Combat, and Bank open.
   The plugin checks the selected side panel and actual widget visibility on
-  client ticks, including whether the panel is hidden or replaced.
+  client ticks, including whether the panel is hidden or replaced. Bank takes
+  precedence over the selected side tab while the main bank interface is visible;
+  closing it restores the visible tab context. Bank deposit box and PIN screens
+  are not considered the main bank.
+- Groups previously using Skills or Quests are preserved but disabled on upgrade,
+  with their condition reset to Always. Choose a replacement condition and
+  re-enable them when ready.
 - Click the **+** in a group's header to create a marker directly in that group.
   It opens the group if collapsed and uses the same screen selection and widget
   anchoring controls as the global plus button.
@@ -78,7 +85,7 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   their changes are visible when the group is active again. The explicit Test
   button remains usable for configuring and testing a rule, including when the
   group is inactive.
-- Rename or delete groups from their own controls. Deleting a group moves its
+- Rename or delete groups using the icons next to the group name. Deleting a group moves its
   markers to Ungrouped, without deleting markers, rules, or effects.
 - Groups, conditions, and membership are saved per RuneLite profile. Old
   markers are automatically Ungrouped; the global plus button and imports start
@@ -155,7 +162,7 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 38 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 44 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
 overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, and validated marker drag-and-drop transfers.

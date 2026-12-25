@@ -6,12 +6,17 @@ import com.dynamicmarkers.MarkerGroup;
 import com.dynamicmarkers.ScreenMarkerOverlay;
 import java.awt.*;
 import java.util.Objects;
+import java.awt.image.BufferedImage;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import net.runelite.client.ui.ColorScheme;
+import net.runelite.client.util.ImageUtil;
 
 /** Collapsible group header; nested marker cards use the original marker controls. */
 final class MarkerGroupPanel extends JPanel {
+    private static final Icon RENAME_ICON = pencilIcon();
+    private static final Icon DELETE_ICON = new ImageIcon(ImageUtil.loadImageResource(
+        DynamicMarkersPlugin.class, "delete_icon.png").getScaledInstance(12, 12, Image.SCALE_SMOOTH));
     private final DynamicMarkersPlugin plugin;
     private final MarkerGroup group;
     private final JLabel status=new JLabel();
@@ -21,7 +26,7 @@ final class MarkerGroupPanel extends JPanel {
         this.plugin=plugin;this.group=group;
         setLayout(new BoxLayout(this,BoxLayout.Y_AXIS));setBackground(ColorScheme.DARKER_GRAY_COLOR);
         setBorder(new EmptyBorder(5,5,5,5));
-        JPanel header=new JPanel(new BorderLayout(3,0));header.setOpaque(false);
+        JPanel header=new JPanel();header.setLayout(new BoxLayout(header,BoxLayout.X_AXIS));header.setOpaque(false);
         JButton expand=button(parent.isGroupCollapsed(group.getId())?"▸":"▾","Expand/collapse marker group",()->{});
         expand.addActionListener(e->{
             boolean collapsed=body.isVisible();
@@ -29,19 +34,39 @@ final class MarkerGroupPanel extends JPanel {
             expand.setText(collapsed?"▸":"▾");revalidate();repaint();
         });
         expand.setEnabled(!(plugin.isCreatingScreenMarker() && Objects.equals(plugin.getCreationGroupId(),group.getId())));
-        header.add(expand,BorderLayout.WEST);
+        addHeaderControl(header,expand);
+        header.add(Box.createHorizontalStrut(3));
         JLabel title=new JLabel(group.getName());title.setToolTipText(group.getName());
         title.setFont(title.getFont().deriveFont(Font.BOLD));
-        header.add(title,BorderLayout.CENTER);
+        title.setMinimumSize(new Dimension(0,title.getPreferredSize().height));
+        title.setMaximumSize(title.getPreferredSize());
+        title.setAlignmentY(Component.CENTER_ALIGNMENT);
+        header.add(title);
+        header.add(Box.createHorizontalStrut(3));
         JCheckBox enabled=new JCheckBox();enabled.setOpaque(false);enabled.setSelected(group.isEnabled());
         enabled.setToolTipText("Enable/disable entire group");enabled.addActionListener(e->{
             group.setEnabled(enabled.isSelected());plugin.groupSettingsChanged();refreshStatus();
         });
         JButton plus=button("+","Add a marker to "+group.getName(),()->parent.beginCreation(group.getId()));
         plus.setEnabled(!plugin.isCreatingScreenMarker());
-        JPanel headerActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,2,0));
-        headerActions.setOpaque(false);headerActions.add(plus);headerActions.add(enabled);
-        header.add(headerActions,BorderLayout.EAST);addLine(this,header);
+        JButton rename=iconButton(RENAME_ICON,"Rename group",()->{
+            String name=JOptionPane.showInputDialog(this,"Group name",group.getName());
+            if(name!=null&&!name.trim().isEmpty()){group.setName(name.trim());plugin.groupSettingsChanged();parent.rebuild();}
+        });
+        JButton delete=iconButton(DELETE_ICON,"Delete group, keep its markers",()->{
+            if(JOptionPane.showConfirmDialog(this,"Delete this group? Its markers will be moved to Ungrouped.",
+                "Delete group",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)plugin.deleteGroup(group);
+        });
+        delete.setEnabled(!plugin.isCreatingScreenMarker());
+        addHeaderControl(header,rename);
+        header.add(Box.createHorizontalStrut(1));
+        addHeaderControl(header,delete);
+        header.add(Box.createHorizontalGlue());
+        addHeaderControl(header,plus);
+        header.add(Box.createHorizontalStrut(1));
+        addHeaderControl(header,enabled);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE,header.getPreferredSize().height));
+        addLine(this,header);
         MarkerDragDrop.installTarget(this,plugin,group.getId());
         MarkerDragDrop.installTarget(header,plugin,group.getId());
         MarkerDragDrop.installTarget(title,plugin,group.getId());
@@ -60,18 +85,7 @@ final class MarkerGroupPanel extends JPanel {
             group.setCondition((GroupCondition)condition.getSelectedItem());plugin.groupSettingsChanged();refreshStatus();
         });
         addLine(body,condition);
-        JPanel actions=new JPanel(new GridLayout(1,2,3,0));actions.setOpaque(false);
-        actions.add(button("Rename","Rename group",()->{
-            String name=JOptionPane.showInputDialog(this,"Group name",group.getName());
-            if(name!=null&&!name.trim().isEmpty()){group.setName(name.trim());plugin.groupSettingsChanged();parent.rebuild();}
-        }));
-        JButton delete=button("Delete","Delete group, keep its markers",()->{
-            if(JOptionPane.showConfirmDialog(this,"Delete this group? Its markers will be moved to Ungrouped.",
-                "Delete group",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)plugin.deleteGroup(group);
-        });
-        delete.setEnabled(!plugin.isCreatingScreenMarker());
-        actions.add(delete);
-        addLine(body,actions);body.add(Box.createVerticalStrut(5));
+        body.add(Box.createVerticalStrut(5));
         int count=0;
         for(ScreenMarkerOverlay o:plugin.getScreenMarkers()){
             if(Objects.equals(o.getMarker().getGroupId(),group.getId())){
@@ -92,6 +106,35 @@ final class MarkerGroupPanel extends JPanel {
         status.setText(!group.isEnabled()?"Disabled":active?"Active":"Waiting for context");
         status.setForeground(active?new Color(0x77ce8d):ColorScheme.LIGHT_GRAY_COLOR);
         status.setToolTipText(group.getCondition().toString());
+    }
+    private static void addHeaderControl(JPanel header,JComponent control){
+        control.setMinimumSize(control.getPreferredSize());
+        control.setMaximumSize(control.getPreferredSize());
+        control.setAlignmentY(Component.CENTER_ALIGNMENT);
+        header.add(control);
+    }
+
+    private static Icon pencilIcon(){
+        BufferedImage image=new BufferedImage(12,12,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(ColorScheme.LIGHT_GRAY_COLOR);
+            g.fillPolygon(new int[]{2,2,8,11,5},new int[]{10,7,1,4,10},5);
+            g.setColor(ColorScheme.DARKER_GRAY_COLOR);
+            g.drawLine(7,2,10,5);
+        } finally {g.dispose();}
+        return new ImageIcon(image);
+    }
+
+    private JButton iconButton(Icon icon,String tooltip,Runnable action){
+        JButton b=button("",tooltip,action);
+        b.setIcon(icon);
+        b.setPreferredSize(new Dimension(19,20));
+        b.setMinimumSize(b.getPreferredSize());
+        b.setMargin(new Insets(0,0,0,0));
+        b.getAccessibleContext().setAccessibleName(tooltip);
+        return b;
     }
     private JButton button(String text,String tooltip,Runnable action){
         JButton b=new JButton(text);b.setMargin(new Insets(2,3,2,3));b.setToolTipText(tooltip);

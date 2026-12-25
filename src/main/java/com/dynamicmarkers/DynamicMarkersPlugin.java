@@ -390,7 +390,11 @@ public class DynamicMarkersPlugin extends Plugin
         for(MarkerGroup group:groups){
             if(group==null||group.getId()<=0||!ids.add(group.getId()))throw new IllegalArgumentException("Invalid group ID");
             if(group.getName()==null||group.getName().trim().isEmpty())group.setName("Group");
-            if(group.getCondition()==null)group.setCondition(GroupCondition.ALWAYS);
+            // Removed or unknown conditions must never silently activate markers everywhere.
+            if(group.getCondition()==null){
+                group.setCondition(GroupCondition.ALWAYS);
+                group.setEnabled(false);
+            }
         }
         return groups;
     }

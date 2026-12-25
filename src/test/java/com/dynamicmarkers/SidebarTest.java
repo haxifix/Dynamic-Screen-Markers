@@ -115,4 +115,35 @@ public class SidebarTest {
             plugin.finishCreation(true);panel.setCreation(false);
         });
     }
+
+    @Test public void groupHeaderIconsStayAvailableWhenCollapsedAndBankIsSelectable() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
+            MarkerGroup group=plugin.createGroup("Bank");
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);
+            panel.setGroupCollapsed(group.getId(),true);panel.rebuild();panel.setSize(225,700);layout(panel);
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            JButton rename=(JButton)all.stream().filter(c->c instanceof JButton&&"Rename group".equals(((JButton)c).getToolTipText())).findFirst().get();
+            JButton delete=(JButton)all.stream().filter(c->c instanceof JButton&&"Delete group, keep its markers".equals(((JButton)c).getToolTipText())).findFirst().get();
+            JButton add=(JButton)all.stream().filter(c->c instanceof JButton&&"Add a marker to Bank".equals(((JButton)c).getToolTipText())).findFirst().get();
+            assertNotNull(rename.getIcon());assertNotNull(delete.getIcon());
+            assertTrue(rename.getText().isEmpty());assertTrue(delete.getText().isEmpty());
+            assertSame(rename.getParent(),delete.getParent());assertSame(rename.getParent(),add.getParent());
+            assertTrue(rename.getParent().isVisible());assertTrue(delete.getParent().isVisible());
+            assertTrue(rename.getWidth()>0);assertTrue(delete.getWidth()>0);
+            assertTrue(rename.getX()<delete.getX());assertTrue(delete.getX()<add.getX());
+            JLabel name=(JLabel)all.stream().filter(c->c instanceof JLabel&&"Bank".equals(((JLabel)c).getText())).findFirst().get();
+            assertSame(name.getParent(),rename.getParent());
+            assertTrue(rename.getX()-(name.getX()+name.getWidth())<=4);
+            assertTrue(name.getWidth()>0);
+            assertTrue(delete.getX()+delete.getWidth()<=delete.getParent().getWidth());
+            JComboBox<?> condition=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Group activation condition".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
+            assertEquals(7,condition.getItemCount());
+            for(int i=0;i<condition.getItemCount();i++){
+                String value=condition.getItemAt(i).toString().toLowerCase(java.util.Locale.ROOT);
+                assertFalse(value.contains("skill"));assertFalse(value.contains("quest"));
+            }
+            condition.setSelectedItem(GroupCondition.BANK);assertEquals(GroupCondition.BANK,group.getCondition());
+        });
+    }
 }

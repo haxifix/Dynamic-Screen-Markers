@@ -124,4 +124,52 @@ public class MarkerGroupTest {
         assertNull(gson.fromJson("{\"id\":1}",ScreenMarker.class).getGroupId());
         assertTrue(gson.fromJson("{\"id\":1,\"groupId\":55,\"groupSuppressed\":true}",ScreenMarker.class).isGroupActive());
     }
+
+    @Test public void bankContextTakesPriorityAndFollowsActualWidgetVisibility(){
+        AtomicReference<GameState> state=new AtomicReference<>(GameState.LOGGED_IN);
+        AtomicInteger selected=new AtomicInteger(3);
+        AtomicBoolean bankPresent=new AtomicBoolean(false), bankHidden=new AtomicBoolean(false);
+        Widget bank=(Widget)Proxy.newProxyInstance(Widget.class.getClassLoader(),new Class<?>[]{Widget.class},(p,m,args)->{
+            if(m.getName().equals("isHidden"))return bankHidden.get();return null;
+        });
+        Widget inventory=(Widget)Proxy.newProxyInstance(Widget.class.getClassLoader(),new Class<?>[]{Widget.class},(p,m,args)->{
+            if(m.getName().equals("isHidden"))return false;return null;
+        });
+        Client client=(Client)Proxy.newProxyInstance(Client.class.getClassLoader(),new Class<?>[]{Client.class},(p,m,args)->{
+            if(m.getName().equals("getGameState"))return state.get();
+            if(m.getName().equals("getVarcIntValue"))return selected.get();
+            if(m.getName().equals("getWidget")){
+                if(args[0].equals(InterfaceID.Bankmain.UNIVERSE))return bankPresent.get()?bank:null;
+                if(args[0].equals(InterfaceID.Inventory.ITEMS))return inventory;
+            }
+            return null;
+        });
+        assertEquals(GroupCondition.INVENTORY,GroupCondition.read(client));
+        bankPresent.set(true);assertEquals(GroupCondition.BANK,GroupCondition.read(client));
+        selected.set(6);assertEquals(GroupCondition.BANK,GroupCondition.read(client));
+        bankHidden.set(true);selected.set(3);assertEquals(GroupCondition.INVENTORY,GroupCondition.read(client));
+        bankHidden.set(false);bankPresent.set(false);assertEquals(GroupCondition.INVENTORY,GroupCondition.read(client));
+        selected.set(1);assertNull(GroupCondition.read(client));
+        selected.set(2);assertNull(GroupCondition.read(client));
+        bankPresent.set(true);state.set(GameState.LOGIN_SCREEN);assertNull(GroupCondition.read(client));
+    }
+
+    @Test public void removedConditionsAreMigratedWithoutActivatingOldMarkers(){
+        Gson gson=new Gson();
+        String json="[{\"id\":1,\"name\":\"Skills\",\"condition\":\"SKILLS\",\"enabled\":true},"
+            +"{\"id\":2,\"name\":\"Quests\",\"condition\":\"QUESTS\",\"enabled\":false},"
+            +"{\"id\":3,\"name\":\"Bank\",\"condition\":\"BANK\",\"enabled\":true}]";
+        List<MarkerGroup> groups=DynamicMarkersPlugin.readGroups(gson,json);
+        assertEquals(3,groups.size());
+        for(int i=0;i<2;i++){
+            assertEquals(i+1,groups.get(i).getId());
+            assertEquals(GroupCondition.ALWAYS,groups.get(i).getCondition());
+            assertFalse(groups.get(i).isEnabled());
+            assertFalse(groups.get(i).isActive(GroupCondition.BANK));
+        }
+        MarkerGroup bank=groups.get(2);
+        assertEquals(GroupCondition.BANK,bank.getCondition());assertTrue(bank.isActive(GroupCondition.BANK));
+        assertFalse(bank.isActive(GroupCondition.INVENTORY));assertFalse(bank.isActive(null));
+        assertEquals(GroupCondition.BANK,DynamicMarkersPlugin.readGroups(gson,gson.toJson(groups)).get(2).getCondition());
+    }
 }
