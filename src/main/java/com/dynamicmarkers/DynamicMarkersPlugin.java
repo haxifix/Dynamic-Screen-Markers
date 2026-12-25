@@ -49,6 +49,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.StatChanged;
 import java.util.stream.Collectors;
@@ -80,6 +81,7 @@ public class DynamicMarkersPlugin extends Plugin
 	private static final String PLUGIN_NAME = "Dynamic Screen Markers";
 	private static final String CONFIG_GROUP = "dynamicscreenmarkers";
 	private static final String CONFIG_KEY = "markersV2";
+    private static final String GROUPS_KEY="groupsV1";
 	private static final String ICON_FILE = "panel_icon.png";
 	private static final String DEFAULT_MARKER_NAME = "Marker";
 	private static final Dimension DEFAULT_SIZE = new Dimension(2, 2);
@@ -139,6 +141,44 @@ public class DynamicMarkersPlugin extends Plugin
     private final Map<Skill,Integer> xp = new java.util.EnumMap<>(Skill.class);
     private volatile boolean active, xpReady, profileChanging;
     private final EffectSequencer sequencer=new EffectSequencer();
+    private final List<MarkerGroup> markerGroups=new ArrayList<>();
+    private volatile GroupCondition currentContext, observedContext;
+    public List<MarkerGroup> getMarkerGroups(){return Collections.unmodifiableList(markerGroups);}
+    public GroupCondition getCurrentContext(){return currentContext;}
+    public MarkerGroup getGroup(Long id){
+        if(id==null)return null;
+        for(MarkerGroup g:markerGroups)if(g.getId()==id)return g;
+        return null;
+    }
+    public boolean isGroupActive(MarkerGroup g){return g.isActive(currentContext);}
+    private void applyGroupGate(ScreenMarker m){
+        MarkerGroup g=getGroup(m.getGroupId());
+        m.setGroupSuppressed(g!=null&&!isGroupActive(g));
+        if(!m.isGroupActive())m.setPreview(false);
+    }
+    private void refreshGroupGates(){
+        for(ScreenMarkerOverlay o:screenMarkers)applyGroupGate(o.getMarker());
+        if(pluginPanel!=null)pluginPanel.refreshGroupIndicators();
+    }
+    public MarkerGroup createGroup(String name){
+        MarkerGroup g=new MarkerGroup(nextId(),name.trim());markerGroups.add(g);groupSettingsChanged();return g;
+    }
+    public void groupSettingsChanged(){refreshGroupGates();updateConfig();}
+    public void moveMarkers(List<ScreenMarker> markers,Long groupId){
+        if(groupId!=null&&getGroup(groupId)==null)return;
+        for(ScreenMarker m:markers)if(find(m.getId())==m){m.setGroupId(groupId);applyGroupGate(m);}
+        updateConfig();
+        if(pluginPanel!=null)pluginPanel.rebuild();
+    }
+    public void deleteGroup(MarkerGroup group){
+        if(!markerGroups.remove(group))return;
+        for(ScreenMarkerOverlay o:screenMarkers){
+            ScreenMarker m=o.getMarker();
+            if(Objects.equals(m.getGroupId(),group.getId())){m.setGroupId(null);applyGroupGate(m);}
+        }
+        updateConfig();
+        if(pluginPanel!=null)pluginPanel.rebuild();
+    }
     private volatile int generation;
     private boolean creationListenerRegistered;
     private String loadError;
@@ -150,7 +190,7 @@ public class DynamicMarkersPlugin extends Plugin
 	@Override
 	protected void startUp() throws Exception
 	{
-		active=true; generation++; xpReady=false; profileChanging=false; sequencer.clear();
+		active=true; generation++; xpReady=false; profileChanging=false; sequencer.clear(); currentContext=null; observedContext=null;
 		overlayManager.add(overlay);
 		overlayManager.add(widgetHighlight);
 		loadProfile();
@@ -176,7 +216,7 @@ public class DynamicMarkersPlugin extends Plugin
 	@Override
 	protected void shutDown() throws Exception
 	{
-		active=false; generation++; xpReady=false; sequencer.clear();
+		active=false; generation++; xpReady=false; sequencer.clear(); currentContext=null; observedContext=null; markerGroups.clear();
         mouseManager.unregisterMouseListener(triggerMouse);
         overlayManager.remove(overlay);
 		overlayManager.remove(widgetHighlight);
@@ -196,7 +236,7 @@ public class DynamicMarkersPlugin extends Plugin
 
     @Subscribe
     public void onProfileChanged(ProfileChanged event) {
-        generation++; profileChanging=true; sequencer.clear();
+        generation++; profileChanging=true; sequencer.clear(); currentContext=null; observedContext=null;
         Runnable reload=()->{
             if(!active)return;
             setMouseListenerEnabled(false);
@@ -312,6 +352,7 @@ public class DynamicMarkersPlugin extends Plugin
 
     public void updateConfig() {
         if(loadError!=null||profileChanging)return;
+        configManager.setConfiguration(CONFIG_GROUP, GROUPS_KEY,gson.toJson(markerGroups));
         configManager.setConfiguration(CONFIG_GROUP, CONFIG_KEY,
             gson.toJson(screenMarkers.stream().map(ScreenMarkerOverlay::getMarker).collect(Collectors.toList())));
     }
@@ -323,9 +364,24 @@ public class DynamicMarkersPlugin extends Plugin
         list.removeIf(Objects::isNull);
         return list;
     }
+    static List<MarkerGroup> readGroups(Gson gson,String json){
+        if(Strings.isNullOrEmpty(json))return new ArrayList<>();
+        List<MarkerGroup> groups=gson.fromJson(json,new TypeToken<ArrayList<MarkerGroup>>(){}.getType());
+        if(groups==null)return new ArrayList<>();
+        Set<Long> ids=new HashSet<>();
+        for(MarkerGroup group:groups){
+            if(group==null||group.getId()<=0||!ids.add(group.getId()))throw new IllegalArgumentException("Invalid group ID");
+            if(group.getName()==null||group.getName().trim().isEmpty())group.setName("Group");
+            if(group.getCondition()==null)group.setCondition(GroupCondition.ALWAYS);
+        }
+        return groups;
+    }
     private void loadProfile() {
-        loadError=null;
+        loadError=null;markerGroups.clear();
         try {
+            String groupJson=configManager.getConfiguration(CONFIG_GROUP,GROUPS_KEY);
+            markerGroups.addAll(readGroups(gson,groupJson));
+            for(MarkerGroup group:markerGroups)lastId.accumulateAndGet(group.getId(),Math::max);
             String json=configManager.getConfiguration(CONFIG_GROUP, CONFIG_KEY);
             List<ScreenMarker> data=readMarkers(gson,json);
             Set<Long> ids=new HashSet<>();
@@ -333,6 +389,8 @@ public class DynamicMarkersPlugin extends Plugin
                 if(!ids.add(m.getId()))throw new IllegalArgumentException("Duplicate marker ID");
                 if(m.getColor()==null || m.getFill()==null)throw new IllegalArgumentException("Missing color");
                 if(m.getName()==null)m.setName("Marker");
+                if(m.getGroupId()!=null&&getGroup(m.getGroupId())==null)m.setGroupId(null);
+                applyGroupGate(m);
                 if(m.getRules()==null)m.setRules(new ArrayList<>());
                 m.getRules().removeIf(r->r==null||r.trigger==null);
                 for(TriggerEngine.Rule r:m.getRules()){
@@ -348,7 +406,7 @@ public class DynamicMarkersPlugin extends Plugin
             }
             if(json==null)migrateV1();
         } catch(RuntimeException ex) {
-            overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance); screenMarkers.clear();
+            overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance); screenMarkers.clear();markerGroups.clear();
             loadError="Unable to read saved markers. Changes disabled to protect the configuration.";
         }
     }
@@ -447,7 +505,7 @@ public class DynamicMarkersPlugin extends Plugin
         List<ScreenMarkerOverlay> list=new ArrayList<>(screenMarkers);
         for(int i=list.size()-1;i>=0;i--){
             ScreenMarkerOverlay o=list.get(i);
-            if(o.getMarker().isRuntimeVisible()&&o.getRenderedBounds().contains(x,y)){
+            if(o.getMarker().isGroupActive()&&o.getMarker().isRuntimeVisible()&&o.getRenderedBounds().contains(x,y)){
                 List<TriggerEngine.Rule> matched=new ArrayList<>();
                 for(TriggerEngine.Rule r:o.getMarker().getRules())if(TriggerEngine.matches(r,TriggerEngine.Trigger.CLICK,"",0))matched.add(r);
                 if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
@@ -462,13 +520,26 @@ public class DynamicMarkersPlugin extends Plugin
     private void fire(TriggerEngine.Trigger trigger,String skill,int gain) {
         dispatch(()->{
             List<TriggerEngine.Rule> matched=new ArrayList<>();
-            for(ScreenMarkerOverlay o:screenMarkers)for(TriggerEngine.Rule r:o.getMarker().getRules())
+            for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().isGroupActive())for(TriggerEngine.Rule r:o.getMarker().getRules())
                 if(TriggerEngine.matches(r,trigger,skill,gain))matched.add(r);
             if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
         });
     }
+    @Subscribe public void onClientTick(ClientTick e){
+        if(!active||profileChanging)return;
+        GroupCondition next=GroupCondition.read(client);
+        if(observedContext!=next){
+            observedContext=next;
+            dispatch(()->applyContext(next));
+        }
+    }
+    // Context updates and trigger evaluation run in order on the Swing event thread.
+    void applyContext(GroupCondition next){
+        currentContext=next;refreshGroupGates();
+    }
     @Subscribe public void onGameStateChanged(GameStateChanged e) {
         if(e.getGameState()!=GameState.LOGGED_IN){
+            observedContext=null;dispatch(()->applyContext(null));
             xpReady=false;synchronized(xp){xp.clear();}
             // Region loading is not a logout; pending effects still wait for actual ticks.
             if(e.getGameState()!=GameState.LOADING)dispatch(sequencer::clear);

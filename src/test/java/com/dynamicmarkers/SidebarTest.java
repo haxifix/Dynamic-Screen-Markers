@@ -62,4 +62,24 @@ public class SidebarTest {
             assertEquals(5,wait.ticks);assertEquals(0x80123456,fill.color);
         });
     }
+    @Test public void groupCardsContainMarkersAndCanCollapseWithoutChangingVisibility() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
+            ScreenMarker m=new ScreenMarker(1,"Inventory marker",3,Color.GREEN,new Color(0,true),true,false);
+            plugin.getScreenMarkers().add(new ScreenMarkerOverlay(m,null));
+            MarkerGroup group=plugin.createGroup("Inventory group");
+            plugin.moveMarkers(java.util.Collections.singletonList(m),group.getId());
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);panel.rebuild();
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            Component groupCard=all.stream().filter(c->c.getClass().getSimpleName().equals("MarkerGroupPanel")).findFirst().get();
+            List<Component> nested=new ArrayList<>();descendants(groupCard,nested);
+            assertTrue(nested.stream().anyMatch(c->c.getClass().getSimpleName().equals("ScreenMarkerPanel")));
+            JButton collapse=(JButton)nested.stream().filter(c->c instanceof JButton&&"Expand/collapse marker group".equals(((JButton)c).getToolTipText())).findFirst().get();
+            collapse.doClick();assertTrue(panel.isGroupCollapsed(group.getId()));assertTrue(m.isRendered());
+            collapse.doClick();assertFalse(panel.isGroupCollapsed(group.getId()));
+            JComboBox<?> condition=(JComboBox<?>)nested.stream().filter(c->c instanceof JComboBox&&"Group activation condition".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
+            condition.setSelectedItem(GroupCondition.INVENTORY);
+            assertEquals(GroupCondition.INVENTORY,group.getCondition());assertFalse(m.isRendered());assertTrue(m.isRuntimeVisible());
+        });
+    }
 }

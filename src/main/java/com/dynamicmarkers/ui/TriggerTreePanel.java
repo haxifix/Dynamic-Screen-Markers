@@ -3,6 +3,7 @@ package com.dynamicmarkers.ui;
 import com.dynamicmarkers.DynamicMarkersPlugin;
 import com.dynamicmarkers.ScreenMarkerOverlay;
 import com.dynamicmarkers.TriggerEngine;
+import com.dynamicmarkers.MarkerGroup;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -54,6 +55,20 @@ final class TriggerTreePanel extends JPanel {
 
     void rebuild(){
         rebuilding=true;removeAll();
+        if(!plugin.getMarkerGroups().isEmpty()){
+            List<GroupChoice> choices=new ArrayList<>();
+            choices.add(new GroupChoice(null));
+            for(MarkerGroup group:plugin.getMarkerGroups())choices.add(new GroupChoice(group));
+            JComboBox<GroupChoice> groups=new JComboBox<>(choices.toArray(new GroupChoice[0]));
+            for(GroupChoice choice:choices)if(java.util.Objects.equals(choice.id,marker.getMarker().getGroupId()))groups.setSelectedItem(choice);
+            groups.setToolTipText("Move marker to group or Ungrouped");
+            groups.addActionListener(e->{GroupChoice choice=(GroupChoice)groups.getSelectedItem();
+                if(choice!=null&&!java.util.Objects.equals(choice.id,marker.getMarker().getGroupId()))
+                    plugin.moveMarkers(Collections.singletonList(marker.getMarker()),choice.id);
+            });
+            addLine(this,new JLabel("Group"));compact(groups);addLine(this,groups);
+            add(Box.createVerticalStrut(5));
+        }
         if(marker.getMarker().getAnchorWidget()!=null){
             JPanel anchor=row();anchor.add(new JLabel("Following widget"));
             anchor.add(button("Detach","Return to original placement",()->plugin.detach(marker)));
@@ -172,6 +187,11 @@ final class TriggerTreePanel extends JPanel {
             compact(opacity);addLine(item,opacity);
         }
         return item;
+    }
+    private static final class GroupChoice{
+        final Long id;final String name;
+        GroupChoice(MarkerGroup group){id=group==null?null:group.getId();name=group==null?"Ungrouped":group.getName();}
+        @Override public String toString(){return name;}
     }
     private static final class Target {
         final ScreenMarkerOverlay overlay;final long id;

@@ -1,6 +1,6 @@
 plugins { id 'java' }
 group = 'com.dynamicmarkers'
-version = '0.3.0'
+version = '0.4.0'
 repositories {
     maven { url = 'https://repo.runelite.net'; content { includeGroupByRegex("net\\.runelite.*") } }
     mavenCentral()

@@ -44,6 +44,8 @@ public class ScreenMarker
 	private boolean labelled;
     private List<TriggerEngine.Rule> rules = new ArrayList<>();
     private Long importedFrom;
+    private volatile Long groupId;
+    private transient volatile boolean groupSuppressed;
     private volatile Integer anchorWidget;
     private int anchorChild = -1;
     private int fallbackX, fallbackY, fallbackWidth, fallbackHeight;
@@ -57,7 +59,8 @@ public class ScreenMarker
         this.visible=visible; this.labelled=labelled;
     }
     public boolean isRuntimeVisible(){ Boolean value=runtimeVisibility; return value==null?visible:value; }
-    public boolean isRendered(){ return isRuntimeVisible() || preview; }
+    public boolean isGroupActive(){return !groupSuppressed;}
+    public boolean isRendered(){ return isGroupActive() && (isRuntimeVisible() || preview); }
     public Color getRuntimeColor(){ Color value=runtimeColor; return value==null?color:value; }
     public Color getRuntimeFill(){ Color value=runtimeFill; return value==null?fill:value; }
     public void resetRuntime(){ runtimeVisibility=null; runtimeColor=null; runtimeFill=null; }

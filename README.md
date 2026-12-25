@@ -1,4 +1,4 @@
-# Dynamic Screen Markers v0.3.0
+# Dynamic Screen Markers v0.4.0
 
 An independent RuneLite developer plugin built from the actual BSD-licensed
 Screen Markers implementation in RuneLite 1.13.10, with a nested trigger/effect
@@ -53,6 +53,36 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   expand their trigger panel and select Detach to return to the original static
   placement. Imported markers preserve their native origin/placement; they
   do not gain a new live-widget ID, because the original does not store one.
+
+## Context-sensitive groups
+
+- Click **+ Group** to name and create a group. Its header contains a collapse
+  button, a manual enable checkbox, and an Active/Waiting/Disabled status.
+- Open the group and choose **Enable when**. Available conditions are Always,
+  Inventory, Equipment, Prayer, Magic, Combat, Skills, and Quest list.
+  The plugin checks the selected side panel and actual widget visibility on
+  client ticks, including whether the panel is hidden or replaced.
+- Click **Move** to select existing markers to move into the group, or open an
+  individual marker's trigger tree and choose its **Group** dropdown.
+  Select Ungrouped there to remove a marker from a group.
+- Each marker belongs to at most one group. Group collapse affects only the
+  sidebar. Group disabling hides all of its markers and prevents new automatic
+  rules from firing from them; it does not overwrite their own show/hide,
+  color or runtime values. A marker hidden individually remains hidden when
+  its group reactivates. Already-started effect sequences continue independently;
+  their changes are visible when the group is active again. The explicit Test
+  button remains usable for configuring and testing a rule, including when the
+  group is inactive.
+- Rename or delete groups from their own controls. Deleting a group moves its
+  markers to Ungrouped, without deleting markers, rules, or effects.
+- Groups, conditions, and membership are saved per RuneLite profile. Old
+  markers are automatically Ungrouped; manual creation and imports also start
+  Ungrouped until moved.
+
+Example: create a group called Inventory, choose Inventory tab open, and move
+your inventory markers into it. They appear only when that tab is actually
+visible. Switch to Magic or hide the side panel and the inventory group hides;
+return to Inventory and the group's previously visible markers reappear.
 
 ## Rules and effects
 
@@ -120,13 +150,13 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 30 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 38 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, and effect editor parameters.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, and collapsible group cards.
 
 A live RuneLite session, actual profile import and full in-game Alt-drag and
-widget-selection behavior still require on-device testing. The Gradle launcher
+widget-selection behavior and real fixed/resizable tab switching still require on-device testing. The Gradle launcher
 was not exercised in this environment.
 
 ## Credits
