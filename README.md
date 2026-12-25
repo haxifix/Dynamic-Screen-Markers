@@ -62,9 +62,14 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   Inventory, Equipment, Prayer, Magic, Combat, Skills, and Quest list.
   The plugin checks the selected side panel and actual widget visibility on
   client ticks, including whether the panel is hidden or replaced.
-- Click **Move** to select existing markers to move into the group, or open an
-  individual marker's trigger tree and choose its **Group** dropdown.
-  Select Ungrouped there to remove a marker from a group.
+- Click the **+** in a group's header to create a marker directly in that group.
+  It opens the group if collapsed and uses the same screen selection and widget
+  anchoring controls as the global plus button.
+- To move an existing marker, drag its **≡** handle onto the destination group
+  header (even when collapsed), or onto **Ungrouped** to remove its membership.
+  The Ungrouped drop target stays available even when empty. The **Group**
+  dropdown in the marker's trigger tree remains available as an alternative.
+  Moving preserves the marker, its position, colors, rules, and anchor.
 - Each marker belongs to at most one group. Group collapse affects only the
   sidebar. Group disabling hides all of its markers and prevents new automatic
   rules from firing from them; it does not overwrite their own show/hide,
@@ -76,8 +81,8 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
 - Rename or delete groups from their own controls. Deleting a group moves its
   markers to Ungrouped, without deleting markers, rules, or effects.
 - Groups, conditions, and membership are saved per RuneLite profile. Old
-  markers are automatically Ungrouped; manual creation and imports also start
-  Ungrouped until moved.
+  markers are automatically Ungrouped; the global plus button and imports start
+  Ungrouped. A group plus button creates markers directly in that group.
 
 Example: create a group called Inventory, choose Inventory tab open, and move
 your inventory markers into it. They appear only when that tab is actually
@@ -153,7 +158,7 @@ All Java source compiled against the RuneLite 1.13.10 client/API with
 Lombok delombok and Eclipse Java Compiler (Java 11 target). All 38 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, and collapsible group cards.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, and validated marker drag-and-drop transfers.
 
 A live RuneLite session, actual profile import and full in-game Alt-drag and
 widget-selection behavior and real fixed/resizable tab switching still require on-device testing. The Gradle launcher

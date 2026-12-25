@@ -78,7 +78,9 @@ public class DynamicMarkersPluginPanel extends PluginPanel
     public boolean isGroupCollapsed(long id){return collapsedGroups.contains(id);}
     public void setGroupCollapsed(long id,boolean collapsed){if(collapsed)collapsedGroups.add(id);else collapsedGroups.remove(id);}
     ScreenMarkerPanel createMarkerCard(ScreenMarkerOverlay overlay){
-        ScreenMarkerPanel p=new ScreenMarkerPanel(plugin,overlay,this);rows.add(p);return p;
+        ScreenMarkerPanel p=new ScreenMarkerPanel(plugin,overlay,this);
+        MarkerDragDrop.installTarget(p,plugin,overlay.getMarker().getGroupId());
+        rows.add(p);return p;
     }
     public void refreshGroupIndicators(){for(MarkerGroupPanel p:groupRows)p.refreshStatus();}
     private final JButton importButton = new JButton("Import");
@@ -188,10 +190,13 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 		constraints.gridx = 0;
 		constraints.gridy = 0;
 
-		markerView.removeAll();
+		if (creationPanel.getParent() != null) creationPanel.getParent().remove(creationPanel);
+        markerView.removeAll();
         rows.clear();groupRows.clear();
         if(plugin.getLoadError()!=null){noMarkersPanel.setContent("Saved marker error",plugin.getLoadError());noMarkersPanel.setVisible(true);markerView.add(noMarkersPanel,constraints);addMarker.setVisible(false);importButton.setEnabled(false);addGroup.setEnabled(false);revalidate();repaint();return;}
-        importButton.setEnabled(true);addGroup.setEnabled(true);addMarker.setVisible(!plugin.isCreatingScreenMarker());
+        boolean creating = plugin.isCreatingScreenMarker();
+        importButton.setEnabled(!creating);addGroup.setEnabled(!creating);addMarker.setVisible(!creating);
+        creationPanel.setVisible(creating);
         noMarkersPanel.setContent("Screen Markers","Highlight a region on your screen.");
 
         for(MarkerGroup group:plugin.getMarkerGroups()){
@@ -199,8 +204,16 @@ public class DynamicMarkersPluginPanel extends PluginPanel
             markerView.add(p,constraints);constraints.gridy++;
             markerView.add(Box.createRigidArea(new Dimension(0,10)),constraints);constraints.gridy++;
         }
-        if(!plugin.getMarkerGroups().isEmpty()&&plugin.getScreenMarkers().stream().anyMatch(o->plugin.getGroup(o.getMarker().getGroupId())==null)){
-            markerView.add(new JLabel("Ungrouped"),constraints);constraints.gridy++;
+        if (!plugin.getMarkerGroups().isEmpty()) {
+            JPanel ungrouped = new JPanel(new BorderLayout());
+            ungrouped.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+            ungrouped.setBorder(new EmptyBorder(6, 5, 6, 5));
+            JLabel label = new JLabel("Ungrouped");
+            label.setToolTipText("Drop markers here to remove them from a group");
+            ungrouped.add(label, BorderLayout.CENTER);
+            MarkerDragDrop.installTarget(ungrouped, plugin, null);
+            MarkerDragDrop.installTarget(label, plugin, null);
+            markerView.add(ungrouped, constraints);constraints.gridy++;
         }
 
 		for (final ScreenMarkerOverlay marker : plugin.getScreenMarkers())
@@ -213,45 +226,31 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 			constraints.gridy++;
 		}
 
-		boolean empty = constraints.gridy == 0;
+		boolean empty = constraints.gridy == 0 && !creating;
 		noMarkersPanel.setVisible(empty);
 		title.setVisible(true);
 
 		markerView.add(noMarkersPanel, constraints);
 		constraints.gridy++;
 
-		markerView.add(creationPanel, constraints);
-		constraints.gridy++;
+        if (creating && plugin.getCreationGroupId() == null) {
+            markerView.add(creationPanel, constraints);
+        }
 
 		repaint();
 		revalidate();
 	}
 
-	/* Enables/Disables new marker creation mode */
-	public void setCreation(boolean on)
-	{
-		if (on)
-		{
-			noMarkersPanel.setVisible(false);
-			title.setVisible(true);
-		}
-		else
-		{
-			boolean empty = plugin.getScreenMarkers().isEmpty()&&plugin.getMarkerGroups().isEmpty();
-			noMarkersPanel.setVisible(empty);
-			title.setVisible(true);
-		}
+    /** Start creation in the requested group, or Ungrouped for null. */
+    public void beginCreation(Long groupId) {
+        if (!plugin.beginMarkerCreation(groupId)) return;
+        if (groupId != null) setGroupCollapsed(groupId, false);
+        creationPanel.lockConfirm();
+        rebuild();
+    }
 
-		creationPanel.setVisible(on);
-		addMarker.setVisible(!on && plugin.getLoadError()==null);
-        importButton.setEnabled(!on && plugin.getLoadError()==null);
-        addGroup.setEnabled(!on && plugin.getLoadError()==null);
-
-		if (on)
-		{
-			creationPanel.lockConfirm();
-			plugin.setMouseListenerEnabled(true);
-			plugin.setCreatingScreenMarker(true);
-		}
-	}
+    public void setCreation(boolean on) {
+        if (on) beginCreation(null);
+        else rebuild();
+    }
 }

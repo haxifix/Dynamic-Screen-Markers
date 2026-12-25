@@ -82,4 +82,37 @@ public class SidebarTest {
             assertEquals(GroupCondition.INVENTORY,group.getCondition());assertFalse(m.isRendered());assertTrue(m.isRuntimeVisible());
         });
     }
+    @Test public void groupedPlusExpandsDestinationAndGlobalCreationIsUngrouped() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
+            MarkerGroup group=plugin.createGroup("Inventory");
+            group.setCondition(GroupCondition.INVENTORY);
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);
+            panel.setGroupCollapsed(group.getId(),true);panel.rebuild();
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            JButton plus=(JButton)all.stream().filter(c->c instanceof JButton&&"Add a marker to Inventory".equals(((JButton)c).getToolTipText())).findFirst().get();
+            assertTrue(plus.isEnabled());
+            assertFalse(all.stream().anyMatch(c->c instanceof JButton&&"Move".equals(((JButton)c).getText())));
+            JLabel ungrouped=(JLabel)all.stream().filter(c->c instanceof JLabel&&"Ungrouped".equals(((JLabel)c).getText())).findFirst().get();
+            assertNotNull(ungrouped.getTransferHandler());
+            plus.doClick();
+            assertTrue(plugin.isCreatingScreenMarker());
+            assertFalse(panel.isGroupCollapsed(group.getId()));
+            assertEquals(Long.valueOf(group.getId()),plugin.getCreationGroupId());
+            assertEquals(Long.valueOf(group.getId()),plugin.newMarkerForCreation().getGroupId());
+            assertFalse(plugin.newMarkerForCreation().isGroupActive());
+            assertFalse(plugin.beginMarkerCreation(null));
+            all.clear();descendants(panel,all);
+            Component card=all.stream().filter(c->c.getClass().getSimpleName().equals("MarkerGroupPanel")).findFirst().get();
+            assertTrue(SwingUtilities.isDescendingFrom(panel.getCreationPanel(),card));
+            assertTrue(panel.getCreationPanel().isVisible());
+            plugin.finishCreation(true);panel.setCreation(false);
+            assertNull(plugin.getCreationGroupId());
+            assertFalse(panel.getCreationPanel().isVisible());
+            panel.beginCreation(null);
+            assertNull(plugin.newMarkerForCreation().getGroupId());
+            assertFalse(SwingUtilities.isDescendingFrom(panel.getCreationPanel(),card));
+            plugin.finishCreation(true);panel.setCreation(false);
+        });
+    }
 }

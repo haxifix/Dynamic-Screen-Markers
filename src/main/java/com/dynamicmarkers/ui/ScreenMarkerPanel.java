@@ -277,7 +277,12 @@ class ScreenMarkerPanel extends JPanel
 			}
 		});
 
-		nameWrapper.add(nameInput, BorderLayout.CENTER);
+		JLabel dragGrip = new JLabel("≡");
+        dragGrip.setBorder(new EmptyBorder(0, 4, 0, 0));
+        dragGrip.setToolTipText("Drag marker to another group or Ungrouped");
+        MarkerDragDrop.installSource(dragGrip, plugin, marker.getMarker());
+        nameWrapper.add(dragGrip, BorderLayout.WEST);
+        nameWrapper.add(nameInput, BorderLayout.CENTER);
 		nameWrapper.add(nameActions, BorderLayout.EAST);
 
 		JPanel bottomContainer = new JPanel(new BorderLayout());

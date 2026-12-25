@@ -3,11 +3,8 @@ package com.dynamicmarkers.ui;
 import com.dynamicmarkers.DynamicMarkersPlugin;
 import com.dynamicmarkers.GroupCondition;
 import com.dynamicmarkers.MarkerGroup;
-import com.dynamicmarkers.ScreenMarker;
 import com.dynamicmarkers.ScreenMarkerOverlay;
 import java.awt.*;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -31,6 +28,7 @@ final class MarkerGroupPanel extends JPanel {
             body.setVisible(!collapsed);parent.setGroupCollapsed(group.getId(),collapsed);
             expand.setText(collapsed?"▸":"▾");revalidate();repaint();
         });
+        expand.setEnabled(!(plugin.isCreatingScreenMarker() && Objects.equals(plugin.getCreationGroupId(),group.getId())));
         header.add(expand,BorderLayout.WEST);
         JLabel title=new JLabel(group.getName());title.setToolTipText(group.getName());
         title.setFont(title.getFont().deriveFont(Font.BOLD));
@@ -39,7 +37,17 @@ final class MarkerGroupPanel extends JPanel {
         enabled.setToolTipText("Enable/disable entire group");enabled.addActionListener(e->{
             group.setEnabled(enabled.isSelected());plugin.groupSettingsChanged();refreshStatus();
         });
-        header.add(enabled,BorderLayout.EAST);addLine(this,header);
+        JButton plus=button("+","Add a marker to "+group.getName(),()->parent.beginCreation(group.getId()));
+        plus.setEnabled(!plugin.isCreatingScreenMarker());
+        JPanel headerActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,2,0));
+        headerActions.setOpaque(false);headerActions.add(plus);headerActions.add(enabled);
+        header.add(headerActions,BorderLayout.EAST);addLine(this,header);
+        MarkerDragDrop.installTarget(this,plugin,group.getId());
+        MarkerDragDrop.installTarget(header,plugin,group.getId());
+        MarkerDragDrop.installTarget(title,plugin,group.getId());
+        MarkerDragDrop.installTarget(status,plugin,group.getId());
+        MarkerDragDrop.installTarget(body,plugin,group.getId());
+        title.setToolTipText(group.getName()+" — drop markers here");
         addLine(this,status);
         body.setLayout(new BoxLayout(body,BoxLayout.Y_AXIS));body.setOpaque(false);
         body.setBorder(new EmptyBorder(5,0,0,0));
@@ -52,16 +60,17 @@ final class MarkerGroupPanel extends JPanel {
             group.setCondition((GroupCondition)condition.getSelectedItem());plugin.groupSettingsChanged();refreshStatus();
         });
         addLine(body,condition);
-        JPanel actions=new JPanel(new GridLayout(1,3,3,0));actions.setOpaque(false);
+        JPanel actions=new JPanel(new GridLayout(1,2,3,0));actions.setOpaque(false);
         actions.add(button("Rename","Rename group",()->{
             String name=JOptionPane.showInputDialog(this,"Group name",group.getName());
             if(name!=null&&!name.trim().isEmpty()){group.setName(name.trim());plugin.groupSettingsChanged();parent.rebuild();}
         }));
-        actions.add(button("Move","Move existing markers into this group",this::moveMarkers));
-        actions.add(button("Delete","Delete group, keep its markers",()->{
+        JButton delete=button("Delete","Delete group, keep its markers",()->{
             if(JOptionPane.showConfirmDialog(this,"Delete this group? Its markers will be moved to Ungrouped.",
                 "Delete group",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)plugin.deleteGroup(group);
-        }));
+        });
+        delete.setEnabled(!plugin.isCreatingScreenMarker());
+        actions.add(delete);
         addLine(body,actions);body.add(Box.createVerticalStrut(5));
         int count=0;
         for(ScreenMarkerOverlay o:plugin.getScreenMarkers()){
@@ -69,29 +78,15 @@ final class MarkerGroupPanel extends JPanel {
                 addLine(body,parent.createMarkerCard(o));body.add(Box.createVerticalStrut(5));count++;
             }
         }
-        if(count==0){JLabel empty=new JLabel("No markers — use Move");addLine(body,empty);}
+        if (plugin.isCreatingScreenMarker() && Objects.equals(plugin.getCreationGroupId(),group.getId())) {
+            addLine(body,parent.getCreationPanel());
+        } else if(count==0){
+            JLabel empty=new JLabel("Drop markers here or use +");
+            addLine(body,empty);MarkerDragDrop.installTarget(empty,plugin,group.getId());
+        }
         addLine(this,body);body.setVisible(!parent.isGroupCollapsed(group.getId()));refreshStatus();
     }
 
-    private void moveMarkers(){
-        DefaultListModel<ScreenMarker> model=new DefaultListModel<>();
-        for(ScreenMarkerOverlay o:plugin.getScreenMarkers()){
-            ScreenMarker m=o.getMarker();
-            if(!Objects.equals(m.getGroupId(),group.getId()))model.addElement(m);
-        }
-        if(model.isEmpty()){JOptionPane.showMessageDialog(this,"No other markers to move.");return;}
-        JList<ScreenMarker> list=new JList<>(model);
-        list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        list.setCellRenderer(new DefaultListCellRenderer(){
-            @Override public Component getListCellRendererComponent(JList<?> l,Object value,int index,boolean selected,boolean focus){
-                ScreenMarker m=(ScreenMarker)value;MarkerGroup previous=plugin.getGroup(m.getGroupId());
-                return super.getListCellRendererComponent(l,m.getName()+" ("+(previous==null?"Ungrouped":previous.getName())+")",index,selected,focus);
-            }
-        });
-        JScrollPane scroll=new JScrollPane(list);scroll.setPreferredSize(new Dimension(220,180));
-        if(JOptionPane.showConfirmDialog(this,scroll,"Select markers to move",JOptionPane.OK_CANCEL_OPTION)==JOptionPane.OK_OPTION)
-            plugin.moveMarkers(new ArrayList<>(list.getSelectedValuesList()),group.getId());
-    }
     void refreshStatus(){
         boolean active=plugin.isGroupActive(group);
         status.setText(!group.isEnabled()?"Disabled":active?"Active":"Waiting for context");

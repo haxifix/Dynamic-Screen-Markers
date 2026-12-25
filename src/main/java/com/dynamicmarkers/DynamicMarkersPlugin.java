@@ -122,8 +122,17 @@ public class DynamicMarkersPlugin extends Plugin
 	private volatile ScreenMarker currentMarker;
 
 	@Getter
-	@Setter
 	private volatile boolean creatingScreenMarker = false;
+    @Getter private volatile Long creationGroupId;
+
+    public boolean beginMarkerCreation(Long groupId) {
+        if (creatingScreenMarker || profileChanging || loadError != null
+            || (groupId != null && getGroup(groupId) == null)) return false;
+        creationGroupId = groupId;
+        creatingScreenMarker = true;
+        setMouseListenerEnabled(true);
+        return true;
+    }
 
 	@Getter
 	private volatile boolean drawingScreenMarker = false;
@@ -171,6 +180,7 @@ public class DynamicMarkersPlugin extends Plugin
         if(pluginPanel!=null)pluginPanel.rebuild();
     }
     public void deleteGroup(MarkerGroup group){
+        if (creatingScreenMarker && Objects.equals(creationGroupId, group.getId())) return;
         if(!markerGroups.remove(group))return;
         for(ScreenMarkerOverlay o:screenMarkers){
             ScreenMarker m=o.getMarker();
@@ -225,6 +235,7 @@ public class DynamicMarkersPlugin extends Plugin
 		clientToolbar.removeNavigation(navigationButton);
 		setMouseListenerEnabled(false);
 		creatingScreenMarker = false;
+        creationGroupId = null;
 		drawingScreenMarker = false;
 
 		pluginPanel = null;
@@ -240,12 +251,11 @@ public class DynamicMarkersPlugin extends Plugin
         Runnable reload=()->{
             if(!active)return;
             setMouseListenerEnabled(false);
-            creatingScreenMarker=false; drawingScreenMarker=false; currentMarker=null;
+            creatingScreenMarker=false; creationGroupId=null; drawingScreenMarker=false; currentMarker=null;
             selectedWidgetBounds=null; selectedWidgetId=null; startLocation=null;
             overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance);
             screenMarkers.clear();
             profileChanging=false; loadProfile();
-            pluginPanel.setCreation(false);
             pluginPanel.clearExpanded();
             pluginPanel.rebuild();
         };
@@ -276,7 +286,16 @@ public class DynamicMarkersPlugin extends Plugin
 
 	public void startCreation(Point location, Dimension size)
 	{
-		currentMarker = new ScreenMarker(
+		currentMarker = newMarkerForCreation();
+
+		pickedWidgetId=selectedWidgetBounds==null?null:selectedWidgetId; pickedWidgetChild=selectedWidgetChild;
+		startLocation = location;
+		overlay.setPreferredLocation(location);
+		overlay.setPreferredSize(size);
+	}
+
+    ScreenMarker newMarkerForCreation() {
+        ScreenMarker marker = new ScreenMarker(
 			nextId(),
 			DEFAULT_MARKER_NAME + " " + (screenMarkers.size() + 1),
 			DynamicMarkersPluginPanel.SELECTED_BORDER_THICKNESS,
@@ -286,12 +305,10 @@ public class DynamicMarkersPlugin extends Plugin
 			false
 		);
 
-		pickedWidgetId=selectedWidgetBounds==null?null:selectedWidgetId; pickedWidgetChild=selectedWidgetChild;
-		// Set overlay creator bounds to current position and default size
-		startLocation = location;
-		overlay.setPreferredLocation(location);
-		overlay.setPreferredSize(size);
-	}
+        marker.setGroupId(creationGroupId);
+        applyGroupGate(marker);
+        return marker;
+    }
 
 	public void finishCreation(boolean aborted)
 	{
@@ -308,21 +325,22 @@ public class DynamicMarkersPlugin extends Plugin
 			screenMarkerOverlay.setPreferredLocation(new Point(overlay.getPreferredLocation()));
 			screenMarkerOverlay.setPreferredSize(new Dimension(overlay.getPreferredSize()));
 
-			screenMarkers.add(screenMarkerOverlay);
+			applyGroupGate(marker);
+            screenMarkers.add(screenMarkerOverlay);
 			overlayManager.saveOverlay(screenMarkerOverlay);
 			overlayManager.add(screenMarkerOverlay);
-			pluginPanel.rebuild();
 			updateConfig();
 		}
 
 		creatingScreenMarker = false;
+        creationGroupId = null;
 		drawingScreenMarker = false;
 		selectedWidgetBounds = null;
 		startLocation = null;
 		currentMarker = null;
 		setMouseListenerEnabled(false);
 
-		pluginPanel.setCreation(false);
+		if (pluginPanel != null) pluginPanel.setCreation(false);
 	}
 
 	public void completeSelection()
