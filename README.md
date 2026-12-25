@@ -54,6 +54,37 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   placement. Imported markers preserve their native origin/placement; they
   do not gain a new live-widget ID, because the original does not store one.
 
+## Saved configurations
+
+The dropdown at the top of the sidebar lists all named configurations for the
+current RuneLite profile. Your existing markers open unchanged as an
+**Unsaved configuration** until you save them with a name.
+
+- **Save** stores the current configuration under its selected name (or asks
+  for a name the first time). **Save as** creates an independent named copy;
+  an existing name is only overwritten after confirmation.
+- Select a saved configuration from the dropdown to load it immediately.
+  If the working configuration differs from the saved snapshot, choose
+  Save & switch, Discard changes, or Cancel. The current editable workspace
+  is still automatically persisted across plugin/client restarts.
+- **New** starts a blank workspace for another configuration. Save it under a
+  name when ready. The trash icon deletes the selected saved snapshot after
+  confirmation, but keeps its current markers open as an unsaved workspace.
+- Each snapshot includes every marker's persistent properties, placement,
+  size, relative origin, widget anchor and fallback coordinates, imported
+  identity, groups, group conditions, enabled states, triggers and ordered
+  effects (including waits and fill colors). Marker and group IDs are scoped
+  to the loaded configuration; cross-marker effect targets remain intact.
+- Temporary visibility/color effects, hover previews, pending waits, and
+  sidebar expansion state are not saved. Loading replaces the workspace
+  with fresh marker objects, cancels pending effects, and re-evaluates group
+  context. Saves use the configured base appearance and visibility, not
+  temporary runtime changes.
+- Presets are stored locally through RuneLite's per-profile configuration
+  system. They are not shared with other profiles by the plugin. Preset
+  commands are disabled while drawing a marker; malformed saved preset data
+  is protected from accidental overwrite.
+
 ## Context-sensitive groups
 
 - Click **+ Group** to name and create a group. Its header contains a collapse
@@ -162,13 +193,13 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 44 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 50 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, and validated marker drag-and-drop transfers.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery.
 
 A live RuneLite session, actual profile import and full in-game Alt-drag and
-widget-selection behavior and real fixed/resizable tab switching still require on-device testing. The Gradle launcher
+widget-selection behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
 was not exercised in this environment.
 
 ## Credits

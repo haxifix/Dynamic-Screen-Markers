@@ -92,6 +92,7 @@ public class DynamicMarkersPluginPanel extends PluginPanel
     private final JPanel markerView = new JPanel(new GridBagLayout());
 
 	private final DynamicMarkersPlugin plugin;
+    private final PresetPanel presetPanel;
 
 	@Getter
 	private final ScreenMarkerCreationPanel creationPanel;
@@ -116,8 +117,12 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 		title.setText("Dynamic Markers");
 		title.setForeground(Color.WHITE);
 
-		northPanel.add(title, BorderLayout.WEST);
-		northPanel.add(addMarker, BorderLayout.EAST);
+        JPanel titleRow=new JPanel(new BorderLayout());
+        titleRow.add(title,BorderLayout.WEST);
+        titleRow.add(addMarker,BorderLayout.EAST);
+        northPanel.add(titleRow,BorderLayout.NORTH);
+        presetPanel=new PresetPanel(plugin);
+        northPanel.add(presetPanel,BorderLayout.CENTER);
         JPanel utility = new JPanel(new java.awt.GridLayout(1,3,4,0));
         importButton.setToolTipText("Copy existing Screen Markers in this RuneLite profile");
         importButton.addActionListener(e->plugin.importNativeMarkers());
@@ -184,6 +189,7 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 
 	public void rebuild()
 	{
+        presetPanel.refresh();
 		GridBagConstraints constraints = new GridBagConstraints();
 		constraints.fill = GridBagConstraints.HORIZONTAL;
 		constraints.weightx = 1;

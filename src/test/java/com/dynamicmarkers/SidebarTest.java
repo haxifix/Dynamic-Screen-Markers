@@ -146,4 +146,30 @@ public class SidebarTest {
             condition.setSelectedItem(GroupCondition.BANK);assertEquals(GroupCondition.BANK,group.getCondition());
         });
     }
+
+    @Test public void configurationDropdownLoadsSelectedPresetAndDisablesWhileDrawing() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            java.util.concurrent.atomic.AtomicReference<String> active=new java.util.concurrent.atomic.AtomicReference<>("Bank");
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){
+                @Override public List<String> getPresetNames(){return java.util.Arrays.asList("Bank","Inventory");}
+                @Override public String getActivePreset(){return active.get();}
+                @Override public boolean hasUnsavedPresetChanges(){return false;}
+                @Override public void loadPreset(String name){active.set(name);}
+            };
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);panel.rebuild();
+            panel.setSize(225,700);layout(panel);
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            JComboBox<?> configurations=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Load a saved marker configuration".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
+            assertEquals(2,configurations.getItemCount());assertEquals("Bank",configurations.getSelectedItem().toString());
+            assertTrue(configurations.getWidth()>0);
+            configurations.setSelectedIndex(1);assertEquals("Inventory",active.get());
+            assertEquals("Inventory",configurations.getSelectedItem().toString());
+            JButton saveAs=(JButton)all.stream().filter(c->c instanceof JButton&&"Save as".equals(((JButton)c).getText())).findFirst().get();
+            assertTrue(saveAs.isEnabled());
+            panel.beginCreation(null);
+            assertFalse(configurations.isEnabled());assertFalse(saveAs.isEnabled());
+            plugin.finishCreation(true);panel.setCreation(false);
+            assertTrue(configurations.isEnabled());assertTrue(saveAs.isEnabled());
+        });
+    }
 }

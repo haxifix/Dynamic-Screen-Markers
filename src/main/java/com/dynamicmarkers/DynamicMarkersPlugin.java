@@ -82,6 +82,7 @@ public class DynamicMarkersPlugin extends Plugin
 	private static final String CONFIG_GROUP = "dynamicscreenmarkers";
 	private static final String CONFIG_KEY = "markersV2";
     private static final String GROUPS_KEY="groupsV1";
+    private static final String PRESETS_KEY="presetsV1";
 	private static final String ICON_FILE = "panel_icon.png";
 	private static final String DEFAULT_MARKER_NAME = "Marker";
 	private static final Dimension DEFAULT_SIZE = new Dimension(2, 2);
@@ -151,6 +152,114 @@ public class DynamicMarkersPlugin extends Plugin
     private volatile boolean active, xpReady, profileChanging;
     private final EffectSequencer sequencer=new EffectSequencer();
     private final List<MarkerGroup> markerGroups=new ArrayList<>();
+    private MarkerPresets presets=new MarkerPresets();
+    private String presetError;
+    private volatile boolean switchingPreset;
+
+    public List<String> getPresetNames(){return presets.names();}
+    public String getActivePreset(){return presets.active();}
+    public String getPresetError(){return presetError;}
+    public int getConfigurationGeneration(){return generation;}
+    public boolean canManagePresets(){
+        return loadError==null&&presetError==null&&!profileChanging&&!switchingPreset&&!creatingScreenMarker;
+    }
+    // Read persisted placement, including RuneLite's relative anchoring origin and axes.
+    private MarkerPresets.Snapshot capturePreset(){
+        return MarkerPresets.Snapshot.capture(gson,markerGroups,screenMarkers,
+            key->readSetting("runelite",key));
+    }
+    public boolean hasUnsavedPresetChanges(){return presets.dirty(capturePreset());}
+    void loadPresets(){
+        presets=new MarkerPresets();presetError=null;
+        try{presets=MarkerPresets.read(gson,readSetting(CONFIG_GROUP,PRESETS_KEY));}
+        catch(RuntimeException ex){presetError="Unable to read saved configurations; existing presets were not overwritten.";}
+    }
+    private void persistPresets(MarkerPresets next){
+        writeSetting(CONFIG_GROUP,PRESETS_KEY,gson.toJson(next));
+        presets=next;
+    }
+    public void savePreset(String name,boolean overwrite){
+        if(!canManagePresets())throw new IllegalStateException("Configurations are unavailable right now.");
+        if(presets.get(name)!=null&&!overwrite)throw new IllegalArgumentException("A configuration with that name already exists.");
+        MarkerPresets next=presets.copy();
+        next.save(name,capturePreset());
+        updateConfig(); // synchronize the editable working configuration, too
+        persistPresets(next);
+    }
+    public void deletePreset(String name){
+        if(!canManagePresets())throw new IllegalStateException("Configurations are unavailable right now.");
+        MarkerPresets next=presets.copy();next.delete(name);persistPresets(next);
+    }
+
+    /** Decode and validate before removing any live overlay. */
+    private List<ScreenMarkerOverlay> preparePreset(MarkerPresets.Snapshot snapshot,List<MarkerGroup> groups){
+        List<ScreenMarker> markers=snapshot.markers(gson);
+        Set<Long> ids=new HashSet<>(),groupIds=new HashSet<>();
+        for(MarkerGroup g:groups)groupIds.add(g.getId());
+        for(ScreenMarker m:markers){
+            if(m.getId()<=0||!ids.add(m.getId())||m.getColor()==null||m.getFill()==null||m.getBorderThickness()<0
+                ||m.getName()==null||m.getRules()==null||(m.getGroupId()!=null&&!groupIds.contains(m.getGroupId())))
+                throw new IllegalArgumentException("Invalid marker in saved configuration.");
+        }
+        List<ScreenMarkerOverlay> overlays=new ArrayList<>();
+        for(ScreenMarker m:markers){
+            for(TriggerEngine.Rule rule:m.getRules()){
+                if(rule==null||rule.trigger==null||rule.effects==null)throw new IllegalArgumentException("Invalid trigger.");
+                for(TriggerEngine.Effect effect:rule.effects){
+                    if(effect==null||effect.type==null||(effect.type.requiresTarget()&&!ids.contains(effect.target)))
+                        throw new IllegalArgumentException("Invalid effect target.");
+                }
+            }
+            overlays.add(new ScreenMarkerOverlay(m,client));
+        }
+        return overlays;
+    }
+    String readSetting(String group,String key){return configManager.getConfiguration(group,key);}
+    void writeSetting(String group,String key,String value){
+        if(value==null)configManager.unsetConfiguration(group,key);
+        else configManager.setConfiguration(group,key,value);
+    }
+    void unregisterMarkerOverlays(){overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance);}
+    void registerMarkerOverlay(ScreenMarkerOverlay overlay){overlayManager.add(overlay);}
+    private void writePlacement(String key,String value){writeSetting("runelite",key,value);}
+    private void replaceWorkspace(MarkerPresets.Snapshot snapshot,List<MarkerGroup> groups,List<ScreenMarkerOverlay> overlays){
+        unregisterMarkerOverlays();
+        // Snapshots own their geometry, even when marker IDs are shared between configurations.
+        MarkerPresets.Snapshot.empty().restorePlacement(screenMarkers,this::writePlacement);
+        snapshot.restorePlacement(overlays,this::writePlacement);
+        screenMarkers.clear();markerGroups.clear();markerGroups.addAll(groups);
+        for(MarkerGroup group:groups)lastId.accumulateAndGet(group.getId(),Math::max);
+        for(ScreenMarkerOverlay o:overlays){
+            ScreenMarker m=o.getMarker();lastId.accumulateAndGet(m.getId(),Math::max);
+            applyGroupGate(m);screenMarkers.add(o);registerMarkerOverlay(o);
+        }
+    }
+    public void loadPreset(String name){
+        if(!canManagePresets())throw new IllegalStateException("Configurations are unavailable right now.");
+        MarkerPresets.Snapshot target=name==null?MarkerPresets.Snapshot.empty():presets.get(name);
+        if(target==null)throw new IllegalArgumentException("Configuration not found.");
+        List<MarkerGroup> groups=target.groups(gson);
+        List<ScreenMarkerOverlay> overlays=preparePreset(target,groups);
+        MarkerPresets.Snapshot before=capturePreset();
+        List<MarkerGroup> oldGroups=new ArrayList<>(markerGroups);
+        List<ScreenMarkerOverlay> oldOverlays=new ArrayList<>(screenMarkers);
+        MarkerPresets next=presets.copy();next.select(name);
+        switchingPreset=true;generation++;sequencer.clear();
+        // Invalidate any queued event from the previous configuration and refresh context on the next tick.
+        currentContext=null;observedContext=null;
+        try{
+            replaceWorkspace(target,groups,overlays);
+            updateConfig();persistPresets(next);
+        }catch(RuntimeException failure){
+            // Preserve the editable workspace and named snapshots if the switch cannot complete.
+            try{MarkerPresets.Snapshot.empty().restorePlacement(overlays,this::writePlacement);replaceWorkspace(before,oldGroups,oldOverlays);updateConfig();}
+            catch(RuntimeException recovery){failure.addSuppressed(recovery);loadError="Configuration switch failed; changes disabled to protect saved data.";}
+            throw failure;
+        }finally{
+            switchingPreset=false;
+            if(pluginPanel!=null){pluginPanel.clearExpanded();pluginPanel.rebuild();}
+        }
+    }
     private volatile GroupCondition currentContext, observedContext;
     public List<MarkerGroup> getMarkerGroups(){return Collections.unmodifiableList(markerGroups);}
     public GroupCondition getCurrentContext(){return currentContext;}
@@ -204,6 +313,7 @@ public class DynamicMarkersPlugin extends Plugin
 		overlayManager.add(overlay);
 		overlayManager.add(widgetHighlight);
 		loadProfile();
+        loadPresets();
 
 		pluginPanel = new DynamicMarkersPluginPanel(this);
 		pluginPanel.rebuild();
@@ -255,7 +365,7 @@ public class DynamicMarkersPlugin extends Plugin
             selectedWidgetBounds=null; selectedWidgetId=null; startLocation=null;
             overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance);
             screenMarkers.clear();
-            profileChanging=false; loadProfile();
+            profileChanging=false; loadProfile();loadPresets();
             pluginPanel.clearExpanded();
             pluginPanel.rebuild();
         };
@@ -370,8 +480,8 @@ public class DynamicMarkersPlugin extends Plugin
 
     public void updateConfig() {
         if(loadError!=null||profileChanging)return;
-        configManager.setConfiguration(CONFIG_GROUP, GROUPS_KEY,gson.toJson(markerGroups));
-        configManager.setConfiguration(CONFIG_GROUP, CONFIG_KEY,
+        writeSetting(CONFIG_GROUP, GROUPS_KEY,gson.toJson(markerGroups));
+        writeSetting(CONFIG_GROUP, CONFIG_KEY,
             gson.toJson(screenMarkers.stream().map(ScreenMarkerOverlay::getMarker).collect(Collectors.toList())));
     }
     public String getLoadError(){return loadError;}
@@ -398,13 +508,13 @@ public class DynamicMarkersPlugin extends Plugin
         }
         return groups;
     }
-    private void loadProfile() {
+    void loadProfile() {
         loadError=null;markerGroups.clear();
         try {
-            String groupJson=configManager.getConfiguration(CONFIG_GROUP,GROUPS_KEY);
+            String groupJson=readSetting(CONFIG_GROUP,GROUPS_KEY);
             markerGroups.addAll(readGroups(gson,groupJson));
             for(MarkerGroup group:markerGroups)lastId.accumulateAndGet(group.getId(),Math::max);
-            String json=configManager.getConfiguration(CONFIG_GROUP, CONFIG_KEY);
+            String json=readSetting(CONFIG_GROUP, CONFIG_KEY);
             List<ScreenMarker> data=readMarkers(gson,json);
             Set<Long> ids=new HashSet<>();
             for(ScreenMarker m:data) {
@@ -424,16 +534,16 @@ public class DynamicMarkersPlugin extends Plugin
             for(ScreenMarker m:data) {
                 for(TriggerEngine.Rule r:m.getRules())r.effects.removeIf(e->e.type.requiresTarget()&&!ids.contains(e.target));
                 ScreenMarkerOverlay o=new ScreenMarkerOverlay(m,client);
-                screenMarkers.add(o); overlayManager.add(o);
+                screenMarkers.add(o); registerMarkerOverlay(o);
             }
             if(json==null)migrateV1();
         } catch(RuntimeException ex) {
-            overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance); screenMarkers.clear();markerGroups.clear();
+            unregisterMarkerOverlays(); screenMarkers.clear();markerGroups.clear();
             loadError="Unable to read saved markers. Changes disabled to protect the configuration.";
         }
     }
     private void migrateV1() {
-        String old=configManager.getConfiguration(CONFIG_GROUP,"markersV1");
+        String old=readSetting(CONFIG_GROUP,"markersV1");
         if(old==null)return;
         MarkerEngine prior=gson.fromJson(old,MarkerEngine.class);
         if(prior==null)return;
@@ -506,6 +616,7 @@ public class DynamicMarkersPlugin extends Plugin
         return null;
     }
     public void testRule(TriggerEngine.Rule rule) {
+        if(screenMarkers.stream().noneMatch(o->o.getMarker().getRules().stream().anyMatch(r->r==rule)))return;
         if(sequencer.start(Collections.singletonList(rule),this::find))pluginPanel.refreshIndicators();
     }
     public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);}
@@ -537,7 +648,7 @@ public class DynamicMarkersPlugin extends Plugin
     }
     private void dispatch(Runnable r){
         int token=generation;
-        SwingUtilities.invokeLater(()->{if(active&&!profileChanging&&generation==token&&pluginPanel!=null)r.run();});
+        SwingUtilities.invokeLater(()->{if(active&&!profileChanging&&!switchingPreset&&generation==token&&pluginPanel!=null)r.run();});
     }
     private void fire(TriggerEngine.Trigger trigger,String skill,int gain) {
         dispatch(()->{
@@ -548,7 +659,7 @@ public class DynamicMarkersPlugin extends Plugin
         });
     }
     @Subscribe public void onClientTick(ClientTick e){
-        if(!active||profileChanging)return;
+        if(!active||profileChanging||switchingPreset)return;
         GroupCondition next=GroupCondition.read(client);
         if(observedContext!=next){
             observedContext=next;
