@@ -29,11 +29,11 @@ update the dependency version after confirming the source/API changes.
   duplicate names receive a numbered suffix. Choose whether to load the new
   preset immediately or later from the dropdown.
 - The file includes marker appearance, visibility preferences, size, location,
-  relative origins, widget references, group membership/conditions, and all
+  relative origins, widget and inventory item references, group membership/conditions, and all
   rules and effects. It does not contain account details, unrelated RuneLite
   settings, temporary runtime colors/visibility, or pending sequences.
 - Files can be shared or used as backups across RuneLite profiles/computers.
-  Positions and widget anchors are preserved; differences in client layout
+  Positions, widget anchors and item anchors are preserved; differences in client layout
   or game widgets may require adjustment. The supported JSON format version
   is 1, and the import/export limit is 10 MB.
 - The old native Screen Markers import and the global Reset button are no
@@ -60,6 +60,23 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   expand their trigger panel and select Detach to return to the original static
   placement. Imported markers preserve their native origin/placement; they
   do not gain a new live-widget ID, because the original does not store one.
+- During marker creation, **right-click an occupied slot in the normal inventory**
+  to select that item instead of the slot; then confirm as usual. The
+  Follow selected widget checkbox is not required for item following. Left
+  clicks retain their original selection behavior, and right-clicking away
+  from an occupied inventory item still cancels creation.
+- Item-follow markers track the item's ID and current inventory slot, using
+  the actual widget bounds. They disappear when the regular inventory is
+  hidden or the item ID is absent, and reappear when the item is available
+  again (subject to individual visibility and group conditions). They do not
+  follow items into the bank or equipment slots or track a changed item ID.
+- For identical copies of an item, no unique per-copy identity is exposed:
+  tracking keeps the current matching slot, prefers a newly matching slot
+  after movement, and otherwise chooses the first matching slot. The
+  selected item ID and initial preferred slot are saved and transferable;
+  subsequent movement does not modify saved presets.
+- Expand an item-follow marker to see Following item and the Detach action.
+  Detach returns the marker to its original fixed placement.
 
 ## Saved configurations
 
@@ -78,7 +95,7 @@ current RuneLite profile. Your existing markers open unchanged as an
   name when ready. The trash icon deletes the selected saved snapshot after
   confirmation, but keeps its current markers open as an unsaved workspace.
 - Each snapshot includes every marker's persistent properties, placement,
-  size, relative origin, widget anchor and fallback coordinates, imported
+  size, relative origin, widget/item anchor and fallback coordinates, imported
   identity, groups, group conditions, enabled states, triggers and ordered
   effects (including waits and fill colors). Marker and group IDs are scoped
   to the loaded configuration; cross-marker effect targets remain intact.
@@ -216,13 +233,13 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 60 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 64 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence.
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
-widget-selection behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
+widget-selection and inventory item-follow behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
 was not exercised in this environment.
 
 ## Credits

@@ -131,6 +131,7 @@ public class DynamicMarkersPlugin extends Plugin
         if (creatingScreenMarker || profileChanging || loadError != null
             || (groupId != null && getGroup(groupId) == null)) return false;
         creationGroupId = groupId;
+        inventorySelections=Collections.emptyList();
         creatingScreenMarker = true;
         setMouseListenerEnabled(true);
         return true;
@@ -145,6 +146,22 @@ public class DynamicMarkersPlugin extends Plugin
 	private Point startLocation = null;
     private Integer pickedWidgetId;
     private int pickedWidgetChild;
+    private volatile List<InventoryItemAnchor.Selection> inventorySelections=Collections.emptyList();
+    void setInventorySelections(List<InventoryItemAnchor.Selection> selections){inventorySelections=selections;}
+    boolean startItemCreation(Point point){
+        if(!creatingScreenMarker)return false;
+        InventoryItemAnchor.Selection selection=InventoryItemAnchor.at(inventorySelections,point);
+        if(selection==null)return false;
+        Rectangle bounds=selection.bounds;
+        startCreation(bounds.getLocation(),bounds.getSize());
+        ScreenMarker marker=currentMarker;
+        marker.setAnchorItemId(selection.itemId);marker.setAnchorItemSlot(selection.slot);
+        pickedWidgetId=null;pickedWidgetChild=-1;
+        marker.setFallbackX(bounds.x);marker.setFallbackY(bounds.y);
+        marker.setFallbackWidth(bounds.width);marker.setFallbackHeight(bounds.height);
+        drawingScreenMarker=false;
+        return true;
+    }
     @Getter @Setter private volatile Integer selectedWidgetId;
     @Getter @Setter private volatile int selectedWidgetChild = -1;
     @Inject private Client client;
@@ -215,7 +232,7 @@ public class DynamicMarkersPlugin extends Plugin
         for(MarkerGroup g:groups)groupIds.add(g.getId());
         for(ScreenMarker m:markers){
             if(m.getId()<=0||!ids.add(m.getId())||m.getColor()==null||m.getFill()==null||m.getBorderThickness()<0
-                ||m.getName()==null||m.getRules()==null||(m.getGroupId()!=null&&!groupIds.contains(m.getGroupId())))
+                ||m.getName()==null||m.getRules()==null||!m.hasValidItemAnchor()||(m.getGroupId()!=null&&!groupIds.contains(m.getGroupId())))
                 throw new IllegalArgumentException("Invalid marker in saved configuration.");
         }
         List<ScreenMarkerOverlay> overlays=new ArrayList<>();
@@ -379,6 +396,7 @@ public class DynamicMarkersPlugin extends Plugin
 		mouseListener = null;
 		navigationButton = null;
 		selectedWidgetBounds = null;
+        inventorySelections=Collections.emptyList();
 	}
 
     @Subscribe
@@ -388,7 +406,7 @@ public class DynamicMarkersPlugin extends Plugin
             if(!active)return;
             setMouseListenerEnabled(false);
             creatingScreenMarker=false; creationGroupId=null; drawingScreenMarker=false; currentMarker=null;
-            selectedWidgetBounds=null; selectedWidgetId=null; startLocation=null;
+            selectedWidgetBounds=null; selectedWidgetId=null; startLocation=null;inventorySelections=Collections.emptyList();
             overlayManager.removeIf(ScreenMarkerOverlay.class::isInstance);
             screenMarkers.clear();
             profileChanging=false; loadProfile();loadPresets();
@@ -423,6 +441,7 @@ public class DynamicMarkersPlugin extends Plugin
 	public void startCreation(Point location, Dimension size)
 	{
 		currentMarker = newMarkerForCreation();
+        drawingScreenMarker=false;
 
 		pickedWidgetId=selectedWidgetBounds==null?null:selectedWidgetId; pickedWidgetChild=selectedWidgetChild;
 		startLocation = location;
@@ -451,7 +470,7 @@ public class DynamicMarkersPlugin extends Plugin
 		ScreenMarker marker = currentMarker;
 		if (!aborted && marker != null && !profileChanging && loadError==null)
 		{
-			if (pluginPanel.getCreationPanel().isFollowWidget() && !drawingScreenMarker && pickedWidgetId!=null) {
+			if (marker.getAnchorItemId()==null && pluginPanel.getCreationPanel().isFollowWidget() && !drawingScreenMarker && pickedWidgetId!=null) {
                 marker.setAnchorWidget(pickedWidgetId); marker.setAnchorChild(pickedWidgetChild);
                 Point pos=overlay.getPreferredLocation();Dimension size=overlay.getPreferredSize();
                 marker.setFallbackX(pos.x);marker.setFallbackY(pos.y);
@@ -472,6 +491,7 @@ public class DynamicMarkersPlugin extends Plugin
         creationGroupId = null;
 		drawingScreenMarker = false;
 		selectedWidgetBounds = null;
+        inventorySelections=Collections.emptyList();
 		startLocation = null;
 		currentMarker = null;
 		setMouseListenerEnabled(false);
@@ -481,7 +501,8 @@ public class DynamicMarkersPlugin extends Plugin
 
 	public void completeSelection()
 	{
-		pluginPanel.getCreationPanel().unlockConfirm();
+		if(pluginPanel!=null&&currentMarker!=null)
+            pluginPanel.getCreationPanel().unlockConfirm(currentMarker.getAnchorItemId()!=null);
 	}
 
 	public void deleteMarker(final ScreenMarkerOverlay marker)
@@ -497,6 +518,7 @@ public class DynamicMarkersPlugin extends Plugin
 
 	void resizeMarker(Point point)
 	{
+        if(currentMarker==null||currentMarker.getAnchorItemId()!=null||startLocation==null)return;
 		drawingScreenMarker = true;
 		Rectangle bounds = new Rectangle(startLocation);
 		bounds.add(point);
@@ -546,6 +568,7 @@ public class DynamicMarkersPlugin extends Plugin
             for(ScreenMarker m:data) {
                 if(!ids.add(m.getId()))throw new IllegalArgumentException("Duplicate marker ID");
                 if(m.getColor()==null || m.getFill()==null)throw new IllegalArgumentException("Missing color");
+                if(!m.hasValidItemAnchor())throw new IllegalArgumentException("Invalid inventory item anchor");
                 if(m.getName()==null)m.setName("Marker");
                 if(m.getGroupId()!=null&&getGroup(m.getGroupId())==null)m.setGroupId(null);
                 applyGroupGate(m);
@@ -622,7 +645,7 @@ public class DynamicMarkersPlugin extends Plugin
     public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);}
     public void detach(ScreenMarkerOverlay o) {
         ScreenMarker m=o.getMarker();
-        m.setAnchorWidget(null);m.setAnchorChild(-1);
+        m.setAnchorWidget(null);m.setAnchorChild(-1);m.setAnchorItemId(null);m.setAnchorItemSlot(null);
         o.enableManualPlacement();
         o.setPreferredLocation(new Point(m.getFallbackX(),m.getFallbackY()));
         o.setPreferredSize(new Dimension(Math.max(2,m.getFallbackWidth()),Math.max(2,m.getFallbackHeight())));

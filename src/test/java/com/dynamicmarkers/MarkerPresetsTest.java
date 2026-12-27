@@ -170,7 +170,8 @@ public class MarkerPresetsTest {
             TestPlugin source=new TestPlugin(new HashMap<>());
             MarkerGroup bank=source.createGroup("Bank");bank.setCondition(GroupCondition.BANK);
             ScreenMarker first=marker(1,"Saved first"),second=marker(2,"Second");
-            first.setGroupId(bank.getId());second.setAnchorWidget(123);second.setAnchorChild(4);
+            first.setGroupId(bank.getId());first.setAnchorItemId(4151);first.setAnchorItemSlot(5);
+            second.setAnchorWidget(123);second.setAnchorChild(4);
             second.setFallbackWidth(30);second.setFallbackHeight(40);second.setVisible(false);
             TriggerEngine.Rule rule=new TriggerEngine.Rule();rule.trigger=TriggerEngine.Trigger.TAB_OPEN;
             TriggerEngine.Effect wait=new TriggerEngine.Effect();wait.type=TriggerEngine.EffectType.WAIT;wait.ticks=3;
@@ -205,6 +206,8 @@ public class MarkerPresetsTest {
             assertTrue(restarted.getPresetNames().contains(imported));assertEquals("Banking",restarted.getActivePreset());
             restarted.loadPreset(imported);
             assertEquals("Unsaved edit",restarted.find(1).getName());
+            assertEquals(Integer.valueOf(4151),restarted.find(1).getAnchorItemId());
+            assertEquals(Integer.valueOf(5),restarted.find(1).getAnchorItemSlot());
             assertEquals(new Color(0x55123456,true),restarted.find(1).getRuntimeFill());
             assertEquals(GroupCondition.BANK,restarted.getMarkerGroups().get(0).getCondition());
             assertEquals(Long.valueOf(bank.getId()),restarted.find(1).getGroupId());

@@ -73,7 +73,9 @@ class ScreenMarkerMouseListener extends MouseAdapter
 		}
 		else if (plugin.isCreatingScreenMarker())
 		{
-			plugin.finishCreation(true);
+            if(SwingUtilities.isRightMouseButton(event)&&plugin.startItemCreation(event.getPoint()))
+                plugin.completeSelection();
+            else plugin.finishCreation(true);
 		}
 
 		event.consume();

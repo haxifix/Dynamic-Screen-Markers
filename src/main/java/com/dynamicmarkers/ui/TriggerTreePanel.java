@@ -69,8 +69,11 @@ final class TriggerTreePanel extends JPanel {
             addLine(this,new JLabel("Group"));compact(groups);addLine(this,groups);
             add(Box.createVerticalStrut(5));
         }
-        if(marker.getMarker().getAnchorWidget()!=null){
-            JPanel anchor=row();anchor.add(new JLabel("Following widget"));
+        if(marker.getMarker().isAnchored()){
+            JPanel anchor=row();
+            JLabel description=new JLabel(marker.getMarker().getAnchorItemId()!=null?"Following item":"Following widget");
+            if(marker.getMarker().getAnchorItemId()!=null)description.setToolTipText("Inventory item ID: "+marker.getMarker().getAnchorItemId());
+            anchor.add(description);
             anchor.add(button("Detach","Return to original placement",()->plugin.detach(marker)));
             addLine(this,anchor);
         }

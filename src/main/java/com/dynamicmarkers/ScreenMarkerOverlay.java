@@ -43,6 +43,7 @@ public class ScreenMarkerOverlay extends Overlay
 	private final ScreenMarker marker;
 	private final ScreenMarkerRenderable screenMarkerRenderable;
     private final Client client;
+    private final InventoryItemAnchor.Tracker itemTracker;
     private volatile Rectangle renderedBounds = new Rectangle();
     public Rectangle getRenderedBounds(){return new Rectangle(renderedBounds);}
     void enableManualPlacement(){setMovable(true);setResizable(true);}
@@ -51,12 +52,13 @@ public class ScreenMarkerOverlay extends Overlay
 	{
 		this.marker = marker;
         this.client=client;
+        this.itemTracker=new InventoryItemAnchor.Tracker(marker.getAnchorItemSlot());
 		this.screenMarkerRenderable = new ScreenMarkerRenderable();
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ALWAYS_ON_TOP);
 		setPriority(PRIORITY_HIGH);
-		setMovable(marker.getAnchorWidget()==null);
-		setResizable(marker.getAnchorWidget()==null);
+		setMovable(!marker.isAnchored());
+		setResizable(!marker.isAnchored());
 		setMinimumSize(16);
 		setResettable(false);
 	}
@@ -70,6 +72,9 @@ public class ScreenMarkerOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
+        Integer itemId=marker.getAnchorItemId();
+        // Keep tracking even when the group or individual marker is temporarily hidden.
+        int itemSlot=itemId==null?-1:itemTracker.resolve(InventoryItemAnchor.readIds(client),itemId);
 		if (!marker.isRendered())
 		{
 			renderedBounds=new Rectangle();
@@ -79,7 +84,11 @@ public class ScreenMarkerOverlay extends Overlay
 		Dimension preferredSize = getPreferredSize();
         Rectangle actual = new Rectangle(getBounds());
         Integer anchor = marker.getAnchorWidget();
-        if(anchor!=null){
+        if(itemId!=null){
+            actual=InventoryItemAnchor.bounds(client,itemSlot,itemId);
+            if(actual==null){renderedBounds=new Rectangle();return null;}
+            preferredSize=actual.getSize();
+        } else if(anchor!=null){
             Widget w=client.getWidget(anchor);
             if(w!=null && marker.getAnchorChild()>=0) w=w.getChild(marker.getAnchorChild());
             if(w==null||w.isHidden()) {renderedBounds=new Rectangle();return null;}
@@ -102,7 +111,7 @@ public class ScreenMarkerOverlay extends Overlay
 		screenMarkerRenderable.setLabel(marker.isLabelled() ? marker.getName() : "");
 		Graphics2D copy=(Graphics2D)graphics.create();
         try{
-            if(anchor!=null)copy.translate(actual.x-getBounds().x,actual.y-getBounds().y);
+            if(anchor!=null||itemId!=null)copy.translate(actual.x-getBounds().x,actual.y-getBounds().y);
             actual.setSize(preferredSize); renderedBounds=new Rectangle(actual);
             return screenMarkerRenderable.render(copy);
         } finally {copy.dispose();}

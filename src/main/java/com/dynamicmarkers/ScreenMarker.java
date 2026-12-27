@@ -47,6 +47,14 @@ public class ScreenMarker
     private volatile Long groupId;
     private transient volatile boolean groupSuppressed;
     private volatile Integer anchorWidget;
+    // The selected inventory item type and its initial preferred slot (not its runtime location).
+    private volatile Integer anchorItemId;
+    private Integer anchorItemSlot;
+    public boolean isAnchored(){return anchorWidget!=null||anchorItemId!=null;}
+    public boolean hasValidItemAnchor(){
+        return anchorItemId==null||(anchorItemId>=0&&anchorWidget==null&&anchorItemSlot!=null
+            &&anchorItemSlot>=0&&anchorItemSlot<InventoryItemAnchor.SLOT_COUNT);
+    }
     private int anchorChild = -1;
     private int fallbackX, fallbackY, fallbackWidth, fallbackHeight;
     private transient volatile Boolean runtimeVisibility;

@@ -135,15 +135,20 @@ public class ScreenMarkerCreationPanel extends JPanel
 		add(actionsContainer, BorderLayout.EAST);
         followWidget.setOpaque(false);
         followWidget.setToolTipText("Make a selected widget marker follow its current position and size; freehand boxes stay fixed.");
-        add(followWidget, BorderLayout.SOUTH);
+        JPanel options=new JPanel(new GridLayout(2,1));
+        options.setOpaque(false);options.add(followWidget);
+        JLabel itemHint=new JLabel("Right-click inventory item to follow");
+        itemHint.setFont(FontManager.getRunescapeSmallFont());
+        itemHint.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+        options.add(itemHint);add(options,BorderLayout.SOUTH);
 	}
 
 	/* Unlocks the confirm button */
-	public void unlockConfirm()
+	public void unlockConfirm(boolean followingItem)
 	{
 		this.confirmLabel.setIcon(CONFIRM_ICON);
 		this.lockedConfirm = false;
-		instructionsLabel.setText("Confirm or cancel to finish.");
+		instructionsLabel.setText(followingItem?"Item selected. Confirm.":"Confirm or cancel to finish.");
 	}
 
 	/* Locks the confirm button */
