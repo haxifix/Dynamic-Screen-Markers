@@ -421,7 +421,7 @@ class ScreenMarkerPanel extends JPanel
 			}
 		});
 
-		TriggerTreePanel tree = new TriggerTreePanel(plugin,marker);
+		TriggerTreePanel tree = new TriggerTreePanel(plugin,marker,parent);
         boolean expanded=parent.isExpanded(marker.getMarker().getId());
         tree.setVisible(expanded);
         triggerToggle.setText(expanded ? "▾" : "▸");

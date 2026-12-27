@@ -47,6 +47,7 @@ public class ScreenMarkerOverlay extends Overlay
     private volatile Rectangle renderedBounds = new Rectangle();
     public Rectangle getRenderedBounds(){return new Rectangle(renderedBounds);}
     void enableManualPlacement(){setMovable(true);setResizable(true);}
+    void disableManualPlacement(){setMovable(false);setResizable(false);}
 
 	ScreenMarkerOverlay(@NonNull ScreenMarker marker, Client client)
 	{

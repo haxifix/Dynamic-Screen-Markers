@@ -91,9 +91,10 @@ final class MarkerGroupPanel extends JPanel {
             if(Objects.equals(o.getMarker().getGroupId(),group.getId())){
                 if(count>0)addLine(body,parent.createVisualSpacer(9));
                 addLine(body,parent.createMarkerCard(o));count++;
+                if(plugin.isAttachingMarker(o))addLine(body,parent.getCreationPanel());
             }
         }
-        if (plugin.isCreatingScreenMarker() && Objects.equals(plugin.getCreationGroupId(),group.getId())) {
+        if (plugin.isCreatingScreenMarker() && !plugin.isAttachingWidget() && Objects.equals(plugin.getCreationGroupId(),group.getId())) {
             if(count>0)addLine(body,parent.createVisualSpacer(9));
             addLine(body,parent.getCreationPanel());
         } else if(count==0){

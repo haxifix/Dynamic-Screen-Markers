@@ -52,6 +52,8 @@ public class ScreenMarkerCreationPanel extends JPanel
 	private final JShadowedLabel instructionsLabel = new JShadowedLabel();
 	private final JLabel confirmLabel = new JLabel();
 	private boolean lockedConfirm = true;
+    private boolean attachmentMode;
+    private final JPanel options=new JPanel(new GridLayout(2,1));
     private final JCheckBox followWidget = new JCheckBox("Follow selected widget");
     public boolean isFollowWidget(){return followWidget.isSelected();}
 
@@ -135,7 +137,6 @@ public class ScreenMarkerCreationPanel extends JPanel
 		add(actionsContainer, BorderLayout.EAST);
         followWidget.setOpaque(false);
         followWidget.setToolTipText("Make a selected widget marker follow its current position and size; freehand boxes stay fixed.");
-        JPanel options=new JPanel(new GridLayout(2,1));
         options.setOpaque(false);options.add(followWidget);
         JLabel itemHint=new JLabel("Right-click inventory item to follow");
         itemHint.setFont(FontManager.getRunescapeSmallFont());
@@ -143,12 +144,18 @@ public class ScreenMarkerCreationPanel extends JPanel
         options.add(itemHint);add(options,BorderLayout.SOUTH);
 	}
 
+    public void setAttachmentMode(boolean attaching){
+        attachmentMode=attaching;
+        options.setVisible(!attaching);
+        lockConfirm();
+    }
+
 	/* Unlocks the confirm button */
 	public void unlockConfirm(boolean followingItem)
 	{
 		this.confirmLabel.setIcon(CONFIRM_ICON);
 		this.lockedConfirm = false;
-		instructionsLabel.setText(followingItem?"Item selected. Confirm.":"Confirm or cancel to finish.");
+		instructionsLabel.setText(attachmentMode?"Confirm attachment.":followingItem?"Item selected. Confirm.":"Confirm or cancel to finish.");
 	}
 
 	/* Locks the confirm button */
@@ -156,6 +163,6 @@ public class ScreenMarkerCreationPanel extends JPanel
 	{
 		this.confirmLabel.setIcon(CONFIRM_LOCKED_ICON);
 		this.lockedConfirm = true;
-		instructionsLabel.setText("Drag in-game to draw");
+		instructionsLabel.setText(attachmentMode?"Click a widget in-game":"Drag in-game to draw");
 	}
 }

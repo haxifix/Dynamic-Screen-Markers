@@ -17,10 +17,11 @@ import net.runelite.client.ui.ColorScheme;
 final class TriggerTreePanel extends JPanel {
     private final DynamicMarkersPlugin plugin;
     private final ScreenMarkerOverlay marker;
+    private final DynamicMarkersPluginPanel parent;
     private boolean rebuilding;
 
-    TriggerTreePanel(DynamicMarkersPlugin plugin,ScreenMarkerOverlay marker) {
-        this.plugin=plugin;this.marker=marker;
+    TriggerTreePanel(DynamicMarkersPlugin plugin,ScreenMarkerOverlay marker,DynamicMarkersPluginPanel parent) {
+        this.plugin=plugin;this.marker=marker;this.parent=parent;
         setLayout(new BoxLayout(this,BoxLayout.Y_AXIS));
         setBackground(ColorScheme.DARKER_GRAY_COLOR);
         setBorder(new EmptyBorder(0,7,7,7));
@@ -62,6 +63,7 @@ final class TriggerTreePanel extends JPanel {
             JComboBox<GroupChoice> groups=new JComboBox<>(choices.toArray(new GroupChoice[0]));
             for(GroupChoice choice:choices)if(java.util.Objects.equals(choice.id,marker.getMarker().getGroupId()))groups.setSelectedItem(choice);
             groups.setToolTipText("Move marker to group or Ungrouped");
+            groups.setEnabled(!plugin.isAttachingWidget());
             groups.addActionListener(e->{GroupChoice choice=(GroupChoice)groups.getSelectedItem();
                 if(choice!=null&&!java.util.Objects.equals(choice.id,marker.getMarker().getGroupId()))
                     plugin.moveMarkers(Collections.singletonList(marker.getMarker()),choice.id);
@@ -75,6 +77,13 @@ final class TriggerTreePanel extends JPanel {
             if(marker.getMarker().getAnchorItemId()!=null)description.setToolTipText("Inventory item ID: "+marker.getMarker().getAnchorItemId());
             anchor.add(description);
             anchor.add(button("Detach","Return to original placement",()->plugin.detach(marker)));
+            addLine(this,anchor);
+        } else {
+            JPanel anchor=row();
+            anchor.add(new JLabel("Follow widget"));
+            JButton attach=button("Attach","Select a widget for this marker to follow",()->parent.beginAttachment(marker));
+            attach.setEnabled(!plugin.isCreatingScreenMarker());
+            anchor.add(attach);
             addLine(this,anchor);
         }
         JPanel head=new JPanel(new BorderLayout());head.setOpaque(false);

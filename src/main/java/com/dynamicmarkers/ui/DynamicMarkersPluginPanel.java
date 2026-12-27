@@ -239,7 +239,10 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 		{
             if(plugin.getGroup(marker.getMarker().getGroupId())!=null)continue;
 			markerView.add(createMarkerCard(marker), constraints);
-			constraints.gridy++;
+            constraints.gridy++;
+            if(plugin.isAttachingMarker(marker)){
+                markerView.add(creationPanel,constraints);constraints.gridy++;
+            }
 
 			markerView.add(Box.createRigidArea(new Dimension(0, 10)), constraints);
 			constraints.gridy++;
@@ -252,7 +255,7 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 		markerView.add(noMarkersPanel, constraints);
 		constraints.gridy++;
 
-        if (creating && plugin.getCreationGroupId() == null) {
+        if (creating && !plugin.isAttachingWidget() && plugin.getCreationGroupId() == null) {
             markerView.add(creationPanel, constraints);
         }
 
@@ -264,7 +267,16 @@ public class DynamicMarkersPluginPanel extends PluginPanel
     public void beginCreation(Long groupId) {
         if (!plugin.beginMarkerCreation(groupId)) return;
         if (groupId != null) setGroupCollapsed(groupId, false);
-        creationPanel.lockConfirm();
+        creationPanel.setAttachmentMode(false);
+        rebuild();
+    }
+
+    public void beginAttachment(ScreenMarkerOverlay marker){
+        if(!plugin.beginWidgetAttachment(marker))return;
+        Long groupId=marker.getMarker().getGroupId();
+        if(groupId!=null)setGroupCollapsed(groupId,false);
+        setExpanded(marker.getMarker().getId(),true);
+        creationPanel.setAttachmentMode(true);
         rebuild();
     }
 

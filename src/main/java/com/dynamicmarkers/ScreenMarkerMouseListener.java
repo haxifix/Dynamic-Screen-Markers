@@ -58,6 +58,13 @@ class ScreenMarkerMouseListener extends MouseAdapter
 			return event;
 		}
 
+        if(plugin.isAttachingWidget()){
+            if(SwingUtilities.isLeftMouseButton(event))plugin.pickWidgetForAttachment(event.getPoint());
+            else if(SwingUtilities.isRightMouseButton(event))plugin.finishCreation(true);
+            event.consume();
+            return event;
+        }
+
 		if (SwingUtilities.isLeftMouseButton(event))
 		{
 			final Rectangle bounds = plugin.getSelectedWidgetBounds();
