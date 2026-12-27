@@ -87,6 +87,33 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
 - Expand an item-follow marker to see Following item and the Detach action.
   Detach returns the marker to its original fixed placement.
 
+## World-space markers (3D)
+
+Hold Shift while right-clicking a game object, NPC, or ground tile, and choose
+**Add Dynamic Marker** beside the corresponding target. Each distinct target
+gets one entry even if the game offers multiple actions for it. The new marker
+appears in the sidebar under Ungrouped; move it to a group as usual.
+
+- Objects and NPCs use the projected model's convex hull where available,
+  with clickbox/tile fallbacks when the model has no hull. A ground tile uses
+  its terrain-projected polygon. These are world-anchored canvas highlights,
+  not new game models or a fixed screen rectangle.
+- Object markers persist by object ID and selected world tile. Ground tile
+  markers persist by location and plane. They hide when outside the scene,
+  on another plane, or when the corresponding object is not present.
+- NPC markers follow the exact selected live NPC even as it walks. After a
+  despawn or reload, the tracker attempts to reacquire a nearby matching NPC
+  within eight tiles of the saved location; identical NPCs do not have a
+  durable unique identity across sessions.
+- World markers use the same colors, fills, labels, visibility, trigger/effect
+  rules, groups, saved configurations and JSON exports as screen markers.
+  Click triggers use the projected shape instead of its surrounding rectangle.
+- World anchors are locked against Alt-drag and have no Detach control; delete
+  the marker to remove it. The main scene is supported, including template
+  coordinates in instances (repeated instance chunks may resolve to the
+  nearest match). Secondary world views and arbitrary scenery without a
+  menu entry or a directly hit object on the selected tile are not covered.
+
 ## Saved configurations
 
 The dropdown at the top of the sidebar lists all named configurations for the
@@ -242,13 +269,13 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 77 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 83 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection, model and tile projection, NPC identity tracking, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
-widget-selection and inventory item-follow behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
+widget-selection, inventory/bank item-follow behavior, world-space menu entries and scene highlights, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
 was not exercised in this environment.
 
 ## Credits

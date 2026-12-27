@@ -71,7 +71,17 @@ final class TriggerTreePanel extends JPanel {
             addLine(this,new JLabel("Group"));compact(groups);addLine(this,groups);
             add(Box.createVerticalStrut(5));
         }
-        if(marker.getMarker().isAnchored()){
+        if(marker.getMarker().getWorldAnchor()!=null){
+            String type;
+            switch(marker.getMarker().getWorldAnchor().getKind()){
+                case NPC:type="Following NPC";break;
+                case OBJECT:type="Following object";break;
+                default:type="Ground tile";break;
+            }
+            JLabel description=new JLabel(type);
+            description.setToolTipText("World-space marker; delete the marker to remove its anchor.");
+            addLine(this,description);
+        } else if(marker.getMarker().isAnchored()){
             JPanel anchor=row();
             JLabel description=new JLabel(marker.getMarker().getAnchorItemId()!=null?"Following item":"Following widget");
             if(marker.getMarker().getAnchorItemId()!=null)description.setToolTipText((marker.getMarker().isBankItemAnchor()?"Bank item ID: ":"Inventory item ID: ")+marker.getMarker().getAnchorItemId());

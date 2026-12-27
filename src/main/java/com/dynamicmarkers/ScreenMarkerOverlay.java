@@ -29,6 +29,8 @@ import java.awt.BasicStroke;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.Area;
 import net.runelite.api.Client;
 import net.runelite.api.widgets.Widget;
 import lombok.Getter;
@@ -44,7 +46,14 @@ public class ScreenMarkerOverlay extends Overlay
 	private final ScreenMarkerRenderable screenMarkerRenderable;
     private final Client client;
     private volatile InventoryItemAnchor.Tracker itemTracker;
+    private final WorldMarkerAnchor.Tracker worldTracker=new WorldMarkerAnchor.Tracker();
+    private volatile Shape renderedWorldShape;
     private volatile Rectangle renderedBounds = new Rectangle();
+    void seedWorldMarker(WorldMarkerAnchor.Selection selection){worldTracker.seed(selection);}
+    boolean containsPoint(int x,int y){
+        Shape shape=renderedWorldShape;
+        return marker.getWorldAnchor()!=null?shape!=null&&shape.contains(x,y):renderedBounds.contains(x,y);
+    }
     public Rectangle getRenderedBounds(){return new Rectangle(renderedBounds);}
     void enableManualPlacement(){setMovable(true);setResizable(true);}
     void disableManualPlacement(){setMovable(false);setResizable(false);}
@@ -66,7 +75,7 @@ public class ScreenMarkerOverlay extends Overlay
         this.itemTracker=new InventoryItemAnchor.Tracker(marker.getAnchorItemSlot());
 		this.screenMarkerRenderable = new ScreenMarkerRenderable();
 		setPosition(OverlayPosition.DYNAMIC);
-		setLayer(OverlayLayer.ALWAYS_ON_TOP);
+		setLayer(marker.getWorldAnchor()==null?OverlayLayer.ALWAYS_ON_TOP:OverlayLayer.ABOVE_SCENE);
 		setPriority(PRIORITY_HIGH);
 		setMovable(!marker.isAnchored());
 		setResizable(!marker.isAnchored());
@@ -83,6 +92,7 @@ public class ScreenMarkerOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
+        if(marker.getWorldAnchor()!=null)return renderWorld(graphics);
         Integer itemId=marker.getAnchorItemId();
         boolean bank=marker.isBankItemAnchor();
         // Keep tracking even when the group or individual marker is temporarily hidden.
@@ -128,4 +138,31 @@ public class ScreenMarkerOverlay extends Overlay
             return screenMarkerRenderable.render(copy);
         } finally {copy.dispose();}
 	}
+    private Dimension renderWorld(Graphics2D graphics){
+        renderedWorldShape=null;renderedBounds=new Rectangle();
+        Shape shape=worldTracker.shape(client,marker.getWorldAnchor());
+        if(shape==null||!marker.isRendered())return null;
+        Rectangle viewport=new Rectangle(client.getViewportXOffset(),client.getViewportYOffset(),client.getViewportWidth(),client.getViewportHeight());
+        Area hit=new Area(shape);
+        if(!viewport.isEmpty())hit.intersect(new Area(viewport));
+        if(hit.isEmpty())return null;
+        Rectangle bounds=hit.getBounds();
+        Graphics2D copy=(Graphics2D)graphics.create();
+        try{
+            copy.translate(-getBounds().x,-getBounds().y);
+            if(!viewport.isEmpty())copy.clip(viewport);
+            copy.setColor(marker.getRuntimeFill());copy.fill(shape);
+            if(marker.getBorderThickness()>0){
+                copy.setStroke(new BasicStroke(marker.getBorderThickness(),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                copy.setColor(marker.getRuntimeColor());copy.draw(shape);
+            }
+            if(marker.isLabelled()){
+                copy.setColor(marker.getRuntimeColor());copy.drawString(marker.getName(),bounds.x,bounds.y);
+            }
+        } finally {copy.dispose();}
+        renderedWorldShape=hit;renderedBounds=bounds;
+        // Scene overlays draw in canvas coordinates, not within a draggable UI box.
+        return null;
+    }
+
 }

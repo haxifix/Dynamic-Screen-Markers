@@ -1,0 +1,287 @@
+package com.dynamicmarkers;
+
+import com.google.gson.*;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Polygon;
+import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.image.BufferedImage;
+import java.lang.reflect.*;
+import java.util.*;
+import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
+import net.runelite.api.*;
+import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.MenuOpened;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class WorldMarkerTest {
+    private static final int BASE=3200,OBJECT=123,NPC_ID=456;
+    private static <T> T proxy(Class<T> type,InvocationHandler handler){
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},handler));
+    }
+    private static Object zero(Method m){
+        Class<?> t=m.getReturnType();
+        if(t==boolean.class)return false;if(t==int.class)return 0;if(t==float.class)return 0f;
+        if(t==long.class)return 0L;if(t==double.class)return 0d;return null;
+    }
+    private static final class Entry {
+        MenuAction action;String option,target;int id,sx,sy;NPC npc;Consumer<MenuEntry> callback;
+        final MenuEntry entry;
+        Entry(MenuAction action,int id,int sx,int sy,String target,NPC npc){
+            this.action=action;this.id=id;this.sx=sx;this.sy=sy;this.target=target;this.npc=npc;
+            entry=proxy(MenuEntry.class,(p,m,a)->{
+                switch(m.getName()){
+                    case "getType":return this.action;
+                    case "getOption":return option;
+                    case "getTarget":return this.target;
+                    case "getIdentifier":return this.id;
+                    case "getParam0":return this.sx;
+                    case "getParam1":return this.sy;
+                    case "getWorldViewId":return WorldView.TOPLEVEL;
+                    case "getNpc":return this.npc;
+                    case "setType":this.action=(MenuAction)a[0];return p;
+                    case "setOption":option=(String)a[0];return p;
+                    case "setTarget":this.target=(String)a[0];return p;
+                    case "setForceLeftClick":return p;
+                    case "onClick":if(a!=null&&a.length>0){callback=(Consumer<MenuEntry>)a[0];return p;}return callback;
+                    default:return zero(m);
+                }
+            });
+        }
+    }
+    private static final class Actor {
+        WorldPoint location=new WorldPoint(BASE+3,BASE+3,0);
+        Shape hull=new Polygon(new int[]{100,150,100},new int[]{100,150,150},3);
+        final NPC npc;
+        Actor(int index){
+            npc=proxy(NPC.class,(p,m,a)->{
+                switch(m.getName()){
+                    case "getIndex":return index;
+                    case "getId":return NPC_ID;
+                    case "getName":return "Guard";
+                    case "getWorldLocation":return location;
+                    case "getConvexHull":return hull;
+                    default:return zero(m);
+                }
+            });
+        }
+    }
+    private static final class Game {
+        final Tile[][][] tiles=new Tile[4][12][12];
+        final List<NPC> npcs=new ArrayList<>();
+        final List<Entry> added=new ArrayList<>();
+        final Actor actor=new Actor(7);
+        final Actor duplicate=new Actor(8);
+        final WorldView view;
+        final Client client;
+        final GameObject object;
+        final Tile ground;
+        Shape objectHull=new Rectangle(20,40,30,60);
+        boolean objectPresent=true,shift=true;
+        Tile selected;
+        net.runelite.api.Point mouse;
+        int plane,offset;
+        Game(){
+            npcs.add(actor.npc);npcs.add(duplicate.npc);
+            object=proxy(GameObject.class,(p,m,a)->{
+                if(m.getName().equals("getId"))return OBJECT;
+                if(m.getName().equals("getConvexHull"))return objectHull;
+                return zero(m);
+            });
+            tiles[0][2][2]=tile(2,2,true);
+            ground=tile(3,3,false);tiles[0][3][3]=ground;selected=ground;
+            int[][][] heights=new int[4][105][105];byte[][][] settings=new byte[4][104][104];
+            Scene scene=proxy(Scene.class,(p,m,a)->{
+                switch(m.getName()){
+                    case "getTiles":return tiles;
+                    case "getTileHeights":return heights;
+                    case "getWorldViewId":return WorldView.TOPLEVEL;
+                    case "getExtendedTileSettings":return settings;
+                    default:return zero(m);
+                }
+            });
+            IndexedObjectSet<?> actors=proxy(IndexedObjectSet.class,(p,m,a)->{
+                if(m.getName().equals("iterator"))return npcs.iterator();
+                if(m.getName().equals("byIndex"))return npcs.stream().filter(n->n.getIndex()==(Integer)a[0]).findFirst().orElse(null);
+                return zero(m);
+            });
+            Projection projection=proxy(Projection.class,(p,m,a)->{
+                if(!m.getName().equals("project"))return zero(m);
+                float[] out=a.length==4?(float[])a[3]:new float[3];
+                out[0]=((Float)a[0])-448+offset;
+                out[1]=((Float)a[2])-448;
+                out[2]=600;
+                return out;
+            });
+            view=proxy(WorldView.class,(p,m,a)->{
+                switch(m.getName()){
+                    case "getId":return WorldView.TOPLEVEL;
+                    case "getScene":return scene;
+                    case "getPlane":return plane;
+                    case "getBaseX":case "getBaseY":return BASE;
+                    case "getSelectedSceneTile":return selected;
+                    case "npcs":return actors;
+                    case "getTileHeights":return heights;
+                    case "getTileSettings":return settings;
+                    case "getSizeX":case "getSizeY":return 104;
+                    case "getCanvasProjection":case "getMainWorldProjection":return projection;
+                    case "isTopLevel":case "contains":return true;
+                    default:return zero(m);
+                }
+            });
+            Menu menu=proxy(Menu.class,(p,m,a)->{
+                if(m.getName().equals("createMenuEntry")){
+                    Entry e=new Entry(MenuAction.RUNELITE,0,0,0,"",null);added.add(e);return e.entry;
+                }
+                return zero(m);
+            });
+            client=proxy(Client.class,(p,m,a)->{
+                switch(m.getName()){
+                    case "getGameState":return GameState.LOGGED_IN;
+                    case "isKeyPressed":return shift;
+                    case "getTopLevelWorldView":case "getWorldView":return view;
+                    case "getMenu":return menu;
+                    case "getMouseCanvasPosition":return mouse;
+                    case "getPlane":return plane;
+                    case "getTileHeights":return heights;
+                    case "getTileSettings":return settings;
+                    case "getViewportWidth":return 600;
+                    case "getViewportHeight":return 400;
+                    case "getScale":case "get3dZoom":return 512;
+                    case "getCameraX":return 448-offset;
+                    case "getCameraY":return 0;
+                    case "getCameraZ":return -50;
+                    case "getCameraPitch":return 128;
+                    case "getCameraFpX":return (float)(448-offset);
+                    case "getCameraFpY":return 0f;
+                    case "getCameraFpZ":return -448f;
+                    case "getCameraFpPitch":return 256f;
+                    default:return zero(m);
+                }
+            });
+        }
+        Tile tile(int sx,int sy,boolean withObject){
+            return proxy(Tile.class,(p,m,a)->{
+                switch(m.getName()){
+                    case "getWorldLocation":return new WorldPoint(BASE+sx,BASE+sy,0);
+                    case "getLocalLocation":return new LocalPoint(sx*128+64,sy*128+64,WorldView.TOPLEVEL);
+                    case "getGameObjects":return withObject&&objectPresent?new GameObject[]{object}:new GameObject[0];
+                    default:return zero(m);
+                }
+            });
+        }
+        MenuEntry[] entries(){
+            return new MenuEntry[]{
+                new Entry(MenuAction.GAME_OBJECT_FIRST_OPTION,OBJECT,2,2,"<col=ffff>Door",null).entry,
+                new Entry(MenuAction.EXAMINE_OBJECT,OBJECT,2,2,"Door",null).entry,
+                new Entry(MenuAction.NPC_FIRST_OPTION,7,0,0,"Guard",actor.npc).entry,
+                new Entry(MenuAction.EXAMINE_NPC,7,0,0,"Guard",actor.npc).entry,
+                new Entry(MenuAction.WALK,0,3,3,"",null).entry,
+                new Entry(MenuAction.CC_OP,1,0,0,"Inventory",null).entry
+            };
+        }
+    }
+    private static ScreenMarkerOverlay marker(Game g,WorldMarkerAnchor.Selection selection){
+        ScreenMarker marker=new ScreenMarker(1,selection.name,3,Color.GREEN,new Color(255,0,0,100),true,false);
+        marker.setWorldAnchor(selection.anchor);
+        ScreenMarkerOverlay overlay=new ScreenMarkerOverlay(marker,g.client);overlay.seedWorldMarker(selection);return overlay;
+    }
+    @Test public void menuTargetsDeduplicateActionsAndIgnoreWidgets(){
+        Game g=new Game();
+        List<WorldMarkerAnchor.Selection> targets=WorldMarkerAnchor.menuTargets(g.client,g.entries());
+        assertEquals(3,targets.size());assertEquals("Door",targets.get(0).name);
+        assertEquals(WorldMarkerAnchor.Kind.OBJECT,targets.get(0).anchor.getKind());
+        assertEquals(WorldMarkerAnchor.Kind.NPC,targets.get(1).anchor.getKind());
+        assertSame(g.actor.npc,targets.get(1).npc);
+        assertEquals(WorldMarkerAnchor.Kind.TILE,targets.get(2).anchor.getKind());
+        assertEquals(new WorldPoint(BASE+3,BASE+3,0),targets.get(2).anchor.point());
+    }
+
+    @Test public void nonInteractiveObjectOnHoveredTileGetsItsOwnMenuTarget(){
+        Game g=new Game();g.selected=g.tiles[0][2][2];g.mouse=new net.runelite.api.Point(30,55);
+        List<WorldMarkerAnchor.Selection> targets=WorldMarkerAnchor.menuTargets(g.client,
+            new MenuEntry[]{new Entry(MenuAction.WALK,0,2,2,"",null).entry});
+        assertEquals(2,targets.size());assertEquals(WorldMarkerAnchor.Kind.TILE,targets.get(0).anchor.getKind());
+        assertEquals(WorldMarkerAnchor.Kind.OBJECT,targets.get(1).anchor.getKind());
+        assertEquals(OBJECT,targets.get(1).anchor.getId());
+    }
+
+    @Test public void objectHullFollowsProjectionAndHidesWhenNotPresent(){
+        Game g=new Game();ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(0));
+        assertFalse(o.isMovable());assertFalse(o.isResizable());
+        BufferedImage image=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics=image.createGraphics();
+        try{
+            o.render(graphics);assertEquals(g.objectHull.getBounds(),o.getRenderedBounds());assertTrue(o.containsPoint(35,55));
+            assertTrue(new Color(image.getRGB(35,55),true).getAlpha()>0);
+            g.objectHull=new Rectangle(70,90,40,40);o.render(graphics);
+            assertEquals(g.objectHull.getBounds(),o.getRenderedBounds());assertFalse(o.containsPoint(35,55));
+            g.objectPresent=false;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+            g.objectPresent=true;g.plane=1;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+            g.plane=0;o.getMarker().setRuntimeVisibility(false);o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+        }finally{graphics.dispose();}
+    }
+
+    @Test public void npcTracksExactActorAndUsesShapeHitTesting(){
+        Game g=new Game();ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(1));
+        Graphics2D graphics=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try{
+            o.render(graphics);assertEquals(g.actor.hull.getBounds(),o.getRenderedBounds());
+            assertFalse(o.containsPoint(145,105));assertTrue(o.containsPoint(105,145));
+            g.actor.location=new WorldPoint(BASE+30,BASE+30,0);
+            g.actor.hull=new Rectangle(250,200,40,50);
+            o.render(graphics);assertEquals(g.actor.hull.getBounds(),o.getRenderedBounds());
+            // No match outside the saved nearby spawn region.
+            g.npcs.removeIf(n->n==g.actor.npc);g.duplicate.location=new WorldPoint(BASE+40,BASE+40,0);
+            o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+        }finally{graphics.dispose();}
+    }
+
+    @Test public void groundTileUsesPerspectiveAndCameraProjection(){
+        Game g=new Game();ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(2));
+        Graphics2D graphics=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try{
+            o.render(graphics);Rectangle first=o.getRenderedBounds();assertFalse(first.isEmpty());
+            g.offset=70;o.render(graphics);assertFalse(o.getRenderedBounds().isEmpty());assertNotEquals(first,o.getRenderedBounds());
+            g.plane=1;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+        }finally{graphics.dispose();}
+    }
+
+    private static void inject(DynamicMarkersPlugin plugin,String field,Object value)throws Exception{
+        Field f=DynamicMarkersPlugin.class.getDeclaredField(field);f.setAccessible(true);f.set(plugin,value);
+    }
+    @Test public void shiftMenuCallbackCreatesUngroupedMarkerAndPersistsAnchor()throws Exception{
+        Game game=new Game();
+        DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){
+            @Override public void updateConfig(){}
+            @Override void registerMarkerOverlay(ScreenMarkerOverlay o){}
+        };
+        inject(plugin,"active",true);inject(plugin,"client",game.client);
+        MenuOpened event=new MenuOpened();event.setMenuEntries(game.entries());
+        game.shift=false;plugin.onMenuOpened(event);assertTrue(game.added.isEmpty());
+        game.shift=true;plugin.onMenuOpened(event);assertEquals(3,game.added.size());
+        Entry entry=game.added.get(0);
+        assertEquals("Add Dynamic Marker",entry.option);assertEquals("Door",entry.target);assertEquals(MenuAction.RUNELITE,entry.action);
+        assertNotNull(entry.callback);entry.callback.accept(entry.entry);
+        SwingUtilities.invokeAndWait(()->{});
+        assertEquals(1,plugin.getScreenMarkers().size());
+        ScreenMarker m=plugin.getScreenMarkers().get(0).getMarker();assertTrue(m.isAnchored());assertNull(m.getGroupId());assertTrue(m.hasValidWorldAnchor());
+        Gson gson=new GsonBuilder().registerTypeAdapter(Color.class,(JsonSerializer<Color>)(col,t,ctx)->new JsonPrimitive(col.getRGB()))
+            .registerTypeAdapter(Color.class,(JsonDeserializer<Color>)(j,t,ctx)->new Color(j.getAsInt(),true)).create();
+        java.nio.file.Path file=java.nio.file.Files.createTempFile("world-markers-",".json");
+        ScreenMarker restored;
+        try{
+            MarkerPresets.Snapshot snapshot=MarkerPresets.Snapshot.capture(gson,new ArrayList<>(),plugin.getScreenMarkers(),key->null);
+            new MarkerConfigurationFile("World markers",snapshot).write(gson,file,true);
+            restored=MarkerConfigurationFile.read(gson,file).snapshot.markers(gson).get(0);
+        }finally{java.nio.file.Files.deleteIfExists(file);}
+        assertEquals(m.getWorldAnchor(),restored.getWorldAnchor());assertTrue(restored.hasValidWorldAnchor());
+        restored.setAnchorWidget(123);assertFalse(restored.hasValidWorldAnchor());
+        assertTrue(plugin.beginMarkerCreation(null));game.added.clear();plugin.onMenuOpened(event);assertTrue(game.added.isEmpty());
+        plugin.finishCreation(true);
+    }
+}

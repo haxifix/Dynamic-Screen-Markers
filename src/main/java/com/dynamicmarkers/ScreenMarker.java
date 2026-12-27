@@ -53,7 +53,9 @@ public class ScreenMarker
     // Omitted in legacy and ordinary inventory anchors; true selects the bank container.
     private Boolean anchorItemBank;
     public boolean isBankItemAnchor(){return Boolean.TRUE.equals(anchorItemBank);}
-    public boolean isAnchored(){return anchorWidget!=null||anchorItemId!=null;}
+    private volatile WorldMarkerAnchor worldAnchor;
+    public boolean isAnchored(){return anchorWidget!=null||anchorItemId!=null||worldAnchor!=null;}
+    public boolean hasValidWorldAnchor(){return worldAnchor==null||(worldAnchor.valid()&&anchorWidget==null&&anchorItemId==null&&!isBankItemAnchor());}
     public boolean hasValidItemAnchor(){
         return anchorItemId==null?!isBankItemAnchor():(anchorItemId>=0&&anchorWidget==null&&anchorItemSlot!=null
             &&anchorItemSlot>=0&&anchorItemSlot<(isBankItemAnchor()?InventoryItemAnchor.MAX_BANK_SLOTS:InventoryItemAnchor.SLOT_COUNT));

@@ -49,6 +49,9 @@ import java.nio.file.Path;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Skill;
+import net.runelite.api.KeyCode;
+import net.runelite.api.MenuAction;
+import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
@@ -284,7 +287,7 @@ public class DynamicMarkersPlugin extends Plugin
         for(MarkerGroup g:groups)groupIds.add(g.getId());
         for(ScreenMarker m:markers){
             if(m.getId()<=0||!ids.add(m.getId())||m.getColor()==null||m.getFill()==null||m.getBorderThickness()<0
-                ||m.getName()==null||m.getRules()==null||!m.hasValidItemAnchor()||(m.getGroupId()!=null&&!groupIds.contains(m.getGroupId())))
+                ||m.getName()==null||m.getRules()==null||(!m.hasValidItemAnchor()||!m.hasValidWorldAnchor())||(m.getGroupId()!=null&&!groupIds.contains(m.getGroupId())))
                 throw new IllegalArgumentException("Invalid marker in saved configuration.");
         }
         List<ScreenMarkerOverlay> overlays=new ArrayList<>();
@@ -613,7 +616,7 @@ public class DynamicMarkersPlugin extends Plugin
             for(ScreenMarker m:data) {
                 if(!ids.add(m.getId()))throw new IllegalArgumentException("Duplicate marker ID");
                 if(m.getColor()==null || m.getFill()==null)throw new IllegalArgumentException("Missing color");
-                if(!m.hasValidItemAnchor())throw new IllegalArgumentException("Invalid item anchor");
+                if((!m.hasValidItemAnchor()||!m.hasValidWorldAnchor()))throw new IllegalArgumentException("Invalid marker anchor");
                 if(m.getName()==null)m.setName("Marker");
                 if(m.getGroupId()!=null&&getGroup(m.getGroupId())==null)m.setGroupId(null);
                 applyGroupGate(m);
@@ -691,6 +694,7 @@ public class DynamicMarkersPlugin extends Plugin
     void saveMarkerPlacement(ScreenMarkerOverlay o){overlayManager.saveOverlay(o);}
     public void detach(ScreenMarkerOverlay o) {
         ScreenMarker m=o.getMarker();
+        if(m.getWorldAnchor()!=null)return;
         m.setAnchorWidget(null);m.setAnchorChild(-1);m.setAnchorItemId(null);m.setAnchorItemSlot(null);m.setAnchorItemBank(null);
         o.enableManualPlacement();
         o.setPreferredLocation(new Point(m.getFallbackX(),m.getFallbackY()));
@@ -698,11 +702,41 @@ public class DynamicMarkersPlugin extends Plugin
         saveMarkerPlacement(o);
         updateConfig();pluginPanel.rebuild();
     }
+    static final String ADD_WORLD_MARKER="Add Dynamic Marker";
+    @Subscribe public void onMenuOpened(MenuOpened event){
+        if(!active||creatingScreenMarker||profileChanging||switchingPreset||loadError!=null
+            ||client.getGameState()!=GameState.LOGGED_IN||!client.isKeyPressed(KeyCode.KC_SHIFT))return;
+        int token=generation;
+        for(WorldMarkerAnchor.Selection selection:WorldMarkerAnchor.menuTargets(client,event.getMenuEntries())){
+            client.getMenu().createMenuEntry(-1).setOption(ADD_WORLD_MARKER).setTarget(selection.target)
+                .setType(MenuAction.RUNELITE).setForceLeftClick(false).onClick(e->{
+                    SwingUtilities.invokeLater(()->{
+                        if(active&&token==generation&&!creatingScreenMarker&&!profileChanging&&!switchingPreset&&loadError==null)
+                            addWorldMarker(selection);
+                    });
+                });
+        }
+    }
+
+    ScreenMarkerOverlay addWorldMarker(WorldMarkerAnchor.Selection selection){
+        if(selection==null||!selection.anchor.valid())return null;
+        ScreenMarker marker=new ScreenMarker(nextId(),selection.name,
+            DynamicMarkersPluginPanel.SELECTED_BORDER_THICKNESS,DynamicMarkersPluginPanel.SELECTED_COLOR,
+            DynamicMarkersPluginPanel.SELECTED_FILL_COLOR,true,false);
+        marker.setWorldAnchor(selection.anchor);
+        ScreenMarkerOverlay world=new ScreenMarkerOverlay(marker,client);
+        world.seedWorldMarker(selection);
+        applyGroupGate(marker);
+        screenMarkers.add(world);registerMarkerOverlay(world);updateConfig();
+        if(pluginPanel!=null)pluginPanel.rebuild();
+        return world;
+    }
+
     private void handleClick(int x,int y){
         List<ScreenMarkerOverlay> list=new ArrayList<>(screenMarkers);
         for(int i=list.size()-1;i>=0;i--){
             ScreenMarkerOverlay o=list.get(i);
-            if(o.getMarker().isGroupActive()&&o.getMarker().isRuntimeVisible()&&o.getRenderedBounds().contains(x,y)){
+            if(o.getMarker().isGroupActive()&&o.getMarker().isRuntimeVisible()&&o.containsPoint(x,y)){
                 List<TriggerEngine.Rule> matched=new ArrayList<>();
                 for(TriggerEngine.Rule r:o.getMarker().getRules())if(TriggerEngine.matches(r,TriggerEngine.Trigger.CLICK,"",0))matched.add(r);
                 if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
