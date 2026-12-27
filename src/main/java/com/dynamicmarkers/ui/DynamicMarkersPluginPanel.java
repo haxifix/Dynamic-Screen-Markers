@@ -84,7 +84,7 @@ public class DynamicMarkersPluginPanel extends PluginPanel
     }
     public void refreshGroupIndicators(){for(MarkerGroupPanel p:groupRows)p.refreshStatus();}
     private final JButton importButton = new JButton("Import");
-    private final JButton resetButton = new JButton("Reset");
+    private final JButton exportButton = new JButton("Export");
     public boolean isExpanded(long id){return expanded.contains(id);}
     public void setExpanded(long id,boolean value){if(value)expanded.add(id);else expanded.remove(id);}
     public void clearExpanded(){expanded.clear();collapsedGroups.clear();}
@@ -124,17 +124,17 @@ public class DynamicMarkersPluginPanel extends PluginPanel
         presetPanel=new PresetPanel(plugin);
         northPanel.add(presetPanel,BorderLayout.CENTER);
         JPanel utility = new JPanel(new java.awt.GridLayout(1,3,4,0));
-        importButton.setToolTipText("Copy existing Screen Markers in this RuneLite profile");
-        importButton.addActionListener(e->plugin.importNativeMarkers());
-        resetButton.setToolTipText("Reset temporary visibility and color changes");
-        resetButton.addActionListener(e->plugin.resetAll());
+        importButton.setToolTipText("Import an exported Dynamic Screen Markers configuration");
+        importButton.addActionListener(e->presetPanel.importConfiguration());
+        exportButton.setToolTipText("Export the current marker configuration to JSON");
+        exportButton.addActionListener(e->presetPanel.exportConfiguration());
         addGroup.setMargin(new java.awt.Insets(2,2,2,2));
         addGroup.setToolTipText("Create a context-sensitive marker group");
         addGroup.addActionListener(e->{
             String name=JOptionPane.showInputDialog(this,"Group name","Group "+(plugin.getMarkerGroups().size()+1));
             if(name!=null&&!name.trim().isEmpty()){plugin.createGroup(name);rebuild();}
         });
-        utility.add(addGroup);utility.add(importButton);utility.add(resetButton);northPanel.add(utility,BorderLayout.SOUTH);
+        utility.add(addGroup);utility.add(importButton);utility.add(exportButton);northPanel.add(utility,BorderLayout.SOUTH);
 
 		JPanel centerPanel = new JPanel(new BorderLayout());
 		centerPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
@@ -199,16 +199,16 @@ public class DynamicMarkersPluginPanel extends PluginPanel
 		if (creationPanel.getParent() != null) creationPanel.getParent().remove(creationPanel);
         markerView.removeAll();
         rows.clear();groupRows.clear();
-        if(plugin.getLoadError()!=null){noMarkersPanel.setContent("Saved marker error",plugin.getLoadError());noMarkersPanel.setVisible(true);markerView.add(noMarkersPanel,constraints);addMarker.setVisible(false);importButton.setEnabled(false);addGroup.setEnabled(false);revalidate();repaint();return;}
+        if(plugin.getLoadError()!=null){noMarkersPanel.setContent("Saved marker error",plugin.getLoadError());noMarkersPanel.setVisible(true);markerView.add(noMarkersPanel,constraints);addMarker.setVisible(false);importButton.setEnabled(false);exportButton.setEnabled(false);addGroup.setEnabled(false);revalidate();repaint();return;}
         boolean creating = plugin.isCreatingScreenMarker();
-        importButton.setEnabled(!creating);addGroup.setEnabled(!creating);addMarker.setVisible(!creating);
+        importButton.setEnabled(plugin.canManagePresets());exportButton.setEnabled(plugin.canManagePresets());addGroup.setEnabled(!creating);addMarker.setVisible(!creating);
         creationPanel.setVisible(creating);
         noMarkersPanel.setContent("Screen Markers","Highlight a region on your screen.");
 
         for(MarkerGroup group:plugin.getMarkerGroups()){
             MarkerGroupPanel p=new MarkerGroupPanel(plugin,group,this);groupRows.add(p);
             markerView.add(p,constraints);constraints.gridy++;
-            markerView.add(Box.createRigidArea(new Dimension(0,10)),constraints);constraints.gridy++;
+            markerView.add(Box.createRigidArea(new Dimension(0,16)),constraints);constraints.gridy++;
         }
         if (!plugin.getMarkerGroups().isEmpty()) {
             JPanel ungrouped = new JPanel(new BorderLayout());

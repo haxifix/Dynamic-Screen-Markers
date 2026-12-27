@@ -162,4 +162,86 @@ public class MarkerPresetsTest {
         try{plugin.loadPreset(null);fail("Expected creation guard");}catch(IllegalStateException expected){}
         plugin.finishCreation(true);assertTrue(plugin.canManagePresets());
     }
+
+    @Test public void exportedCurrentWorkspaceImportsAsIndependentPresetAndRestoresEverything() throws Exception {
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory("dsm-share");
+        java.nio.file.Path file=dir.resolve("bank.json");
+        try{
+            TestPlugin source=new TestPlugin(new HashMap<>());
+            MarkerGroup bank=source.createGroup("Bank");bank.setCondition(GroupCondition.BANK);
+            ScreenMarker first=marker(1,"Saved first"),second=marker(2,"Second");
+            first.setGroupId(bank.getId());second.setAnchorWidget(123);second.setAnchorChild(4);
+            second.setFallbackWidth(30);second.setFallbackHeight(40);second.setVisible(false);
+            TriggerEngine.Rule rule=new TriggerEngine.Rule();rule.trigger=TriggerEngine.Trigger.TAB_OPEN;
+            TriggerEngine.Effect wait=new TriggerEngine.Effect();wait.type=TriggerEngine.EffectType.WAIT;wait.ticks=3;
+            TriggerEngine.Effect show=new TriggerEngine.Effect();show.type=TriggerEngine.EffectType.SHOW;show.target=2;
+            rule.effects.add(wait);rule.effects.add(show);first.getRules().add(rule);
+            source.getScreenMarkers().add(new ScreenMarkerOverlay(first,null));source.getScreenMarkers().add(new ScreenMarkerOverlay(second,null));
+            source.putGeometry("_preferredLocation","-15:25");source.putGeometry("_preferredSize","40x50");
+            source.putGeometry("_origin","MANUAL");source.putGeometry("_originX","RIGHT");source.putGeometry("_originY","BOTTOM");
+            source.putGeometry("_preferredPosition","TOP_LEFT");
+            source.savePreset("Banking",false);
+            first.setName("Unsaved edit");first.setRuntimeFill(Color.RED);
+            source.exportConfiguration(file,false);
+            String exported=java.nio.file.Files.readString(file);
+            assertTrue(exported.contains("dynamic-screen-markers"));
+            assertTrue(exported.contains("Unsaved edit"));assertFalse(exported.contains("runtimeFill"));
+            assertTrue(source.hasUnsavedPresetChanges());
+            try{source.exportConfiguration(file,false);fail("Expected file collision");}catch(java.nio.file.FileAlreadyExistsException expected){}
+            assertEquals(exported,java.nio.file.Files.readString(file));
+            source.exportConfiguration(file,true);
+
+            TestPlugin destination=new TestPlugin(new HashMap<>());
+            destination.getScreenMarkers().add(new ScreenMarkerOverlay(marker(1,"Existing"),null));
+            destination.putGeometry("_preferredLocation","1:2");
+            destination.savePreset("Banking",false);
+            String imported=destination.importConfiguration(file);
+            assertEquals("Banking (2)",imported);
+            assertEquals("Banking",destination.getActivePreset());assertEquals("Existing",destination.find(1).getName());
+            assertEquals("1:2",destination.readSetting("runelite","dynamicmarker1_preferredLocation"));
+            assertEquals("Banking (3)",destination.importConfiguration(file));
+            TestPlugin restarted=new TestPlugin(destination.settings);
+            restarted.loadProfile();restarted.loadPresets();
+            assertTrue(restarted.getPresetNames().contains(imported));assertEquals("Banking",restarted.getActivePreset());
+            restarted.loadPreset(imported);
+            assertEquals("Unsaved edit",restarted.find(1).getName());
+            assertEquals(new Color(0x55123456,true),restarted.find(1).getRuntimeFill());
+            assertEquals(GroupCondition.BANK,restarted.getMarkerGroups().get(0).getCondition());
+            assertEquals(Long.valueOf(bank.getId()),restarted.find(1).getGroupId());
+            assertEquals(TriggerEngine.Trigger.TAB_OPEN,restarted.find(1).getRules().get(0).trigger);
+            assertEquals(3,restarted.find(1).getRules().get(0).effects.get(0).ticks);
+            assertEquals(2,restarted.find(1).getRules().get(0).effects.get(1).target);
+            assertEquals(Integer.valueOf(123),restarted.find(2).getAnchorWidget());
+            assertEquals(4,restarted.find(2).getAnchorChild());
+            assertFalse(restarted.find(2).isRuntimeVisible());
+            assertEquals("-15:25",restarted.readSetting("runelite","dynamicmarker1_preferredLocation"));
+            assertEquals("40x50",restarted.readSetting("runelite","dynamicmarker1_preferredSize"));
+            assertEquals("MANUAL",restarted.readSetting("runelite","dynamicmarker1_origin"));
+            assertEquals("RIGHT",restarted.readSetting("runelite","dynamicmarker1_originX"));
+            assertEquals("BOTTOM",restarted.readSetting("runelite","dynamicmarker1_originY"));
+            assertEquals("TOP_LEFT",restarted.readSetting("runelite","dynamicmarker1_preferredPosition"));
+            assertFalse(restarted.hasUnsavedPresetChanges());
+            restarted.loadPreset("Banking");assertEquals("Existing",restarted.find(1).getName());
+        }finally{java.nio.file.Files.deleteIfExists(file);java.nio.file.Files.deleteIfExists(dir);}
+    }
+
+    @Test public void invalidImportsDoNotAlterWorkspaceOrPresetStore() throws Exception {
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory("dsm-invalid");
+        java.nio.file.Path file=dir.resolve("bad.json");
+        try{
+            TestPlugin plugin=new TestPlugin(new HashMap<>());
+            ScreenMarker m=marker(1,"Keep");plugin.getScreenMarkers().add(new ScreenMarkerOverlay(m,null));
+            plugin.putGeometry("_preferredSize","20x30");plugin.savePreset("Keep",false);plugin.exportConfiguration(file,false);
+            String valid=java.nio.file.Files.readString(file);
+            String[] invalid={"[]",valid.replace("\"version\": 1","\"version\": 99"),
+                valid.replace("dynamicmarker1_preferredSize","unrelatedSetting"),valid.replace("20x30","-20x30"),
+                valid.replace("\"id\": 1","\"id\": -1")};
+            for(String text:invalid){
+                java.nio.file.Files.writeString(file,text);
+                try{plugin.importConfiguration(file);fail("Invalid import accepted");}catch(IllegalArgumentException expected){}
+                assertEquals(Collections.singletonList("Keep"),plugin.getPresetNames());
+                assertSame(m,plugin.find(1));assertEquals("Keep",plugin.getActivePreset());
+            }
+        }finally{java.nio.file.Files.deleteIfExists(file);java.nio.file.Files.deleteIfExists(dir);}
+    }
 }

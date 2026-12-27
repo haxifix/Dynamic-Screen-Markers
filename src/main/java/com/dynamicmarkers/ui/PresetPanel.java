@@ -5,6 +5,11 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import net.runelite.client.util.ImageUtil;
@@ -126,7 +131,55 @@ final class PresetPanel extends JPanel {
         catch(RuntimeException ex){showError(ex);}
     }
 
-    private void showError(RuntimeException ex){
+    private JFileChooser configurationChooser(){
+        JFileChooser chooser=new JFileChooser();
+        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        chooser.setAcceptAllFileFilterUsed(false);
+        chooser.setFileFilter(new FileNameExtensionFilter("Dynamic Screen Markers JSON (*.json)","json"));
+        return chooser;
+    }
+
+    void exportConfiguration(){
+        if(!plugin.canManagePresets())return;
+        int token=plugin.getConfigurationGeneration();
+        JFileChooser chooser=configurationChooser();
+        chooser.setDialogTitle("Export current marker configuration");
+        String name=plugin.getActivePreset()==null?"dynamic-markers":plugin.getActivePreset();
+        String filename=name.replaceAll("[^a-zA-Z0-9._ -]","_");
+        chooser.setSelectedFile(new File(filename+".json"));
+        if(chooser.showSaveDialog(this)!=JFileChooser.APPROVE_OPTION||token!=plugin.getConfigurationGeneration())return;
+        File file=chooser.getSelectedFile();
+        if(!file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".json"))
+            file=new File(file.getParentFile(),file.getName()+".json");
+        Path path=file.toPath();
+        boolean overwrite=Files.exists(path);
+        if(overwrite&&JOptionPane.showConfirmDialog(this,"Replace the existing JSON file?",
+            "Export configuration",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
+        if(token!=plugin.getConfigurationGeneration())return;
+        try{
+            plugin.exportConfiguration(path,overwrite);
+            JOptionPane.showMessageDialog(this,"Current configuration exported to:\n"+path.toAbsolutePath(),
+                "Export configuration",JOptionPane.INFORMATION_MESSAGE);
+        }catch(IOException|RuntimeException ex){showError(ex);}
+    }
+
+    void importConfiguration(){
+        if(!plugin.canManagePresets())return;
+        int token=plugin.getConfigurationGeneration();
+        JFileChooser chooser=configurationChooser();
+        chooser.setDialogTitle("Import a marker configuration");
+        if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION||token!=plugin.getConfigurationGeneration())return;
+        try{
+            String name=plugin.importConfiguration(chooser.getSelectedFile().toPath());
+            refresh();
+            int result=JOptionPane.showConfirmDialog(this,"Imported as \""+name+"\". Load it now?\n"
+                +"You can also select it later from the configuration dropdown.",
+                "Import configuration",JOptionPane.YES_NO_OPTION);
+            if(result==JOptionPane.YES_OPTION&&token==plugin.getConfigurationGeneration())switchTo(name);
+        }catch(IOException|RuntimeException ex){showError(ex);}
+    }
+
+    private void showError(Exception ex){
         String message=ex.getMessage();
         JOptionPane.showMessageDialog(this,message==null?"Configuration operation failed.":message,
             "Marker configurations",JOptionPane.ERROR_MESSAGE);

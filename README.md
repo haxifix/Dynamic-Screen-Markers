@@ -18,19 +18,26 @@ This is a developer plugin, not a published or reviewed Plugin Hub release.
 It is pinned to RuneLite client/API 1.13.10. If RuneLite changes compatibility,
 update the dependency version after confirming the source/API changes.
 
-## Import original markers
+## Import and export configurations
 
-1. Open Dynamic Screen Markers in the **same RuneLite profile** as your saved
-   Screen Markers.
-2. Click **Import** at the top of the sidebar.
-3. The plugin copies the original marker names, border thickness and colors,
-   fill colors including alpha, label/visibility settings, and all six
-   overlay placement keys (position, location, size and three origin settings).
-   Markers with missing or invalid placement are skipped and counted.
-4. Repeated imports skip markers already copied, using the original marker ID.
-5. Disable the original Screen Markers plugin after import so two copies don't
-   appear at once. The originals remain untouched; import is a snapshot,
-   not a live synchronization.
+- **Export** writes the current workspace (including unsaved configuration
+  edits) as a standalone versioned JSON file. Choose the filename and folder
+  in the file chooser; overwriting an existing file requires confirmation.
+- **Import** accepts JSON files exported by Dynamic Screen Markers. It validates
+  the marker/group IDs, effect targets, and placement keys before adding a
+  named preset. Existing presets and the active workspace are not replaced;
+  duplicate names receive a numbered suffix. Choose whether to load the new
+  preset immediately or later from the dropdown.
+- The file includes marker appearance, visibility preferences, size, location,
+  relative origins, widget references, group membership/conditions, and all
+  rules and effects. It does not contain account details, unrelated RuneLite
+  settings, temporary runtime colors/visibility, or pending sequences.
+- Files can be shared or used as backups across RuneLite profiles/computers.
+  Positions and widget anchors are preserved; differences in client layout
+  or game widgets may require adjustment. The supported JSON format version
+  is 1, and the import/export limit is 10 MB.
+- The old native Screen Markers import and the global Reset button are no
+  longer in the sidebar. Previously imported markers remain intact.
 
 Existing v0.1.0 Dynamic Screen Markers are automatically migrated the first time
 v0.2.0 opens a profile with no v2 configuration. Their appearance, geometry,
@@ -44,7 +51,7 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
 - Hold Alt and drag/resize ordinary markers using RuneLite's overlay system.
 - Rename, edit border/fill colors, choose thickness (including zero), toggle
   labels, show/hide, hover to preview hidden markers, and delete using the
-  original controls. Existing native overlay origins and placements import.
+  original controls. Previously imported native markers retain their origins and placements.
 - Widget selection in the native Screen Markers code snaps to the selected
   widget's bounds at creation. The optional **Follow selected widget** checkbox
   now makes a newly selected widget marker follow the current widget bounds,
@@ -81,7 +88,7 @@ current RuneLite profile. Your existing markers open unchanged as an
   context. Saves use the configured base appearance and visibility, not
   temporary runtime changes.
 - Presets are stored locally through RuneLite's per-profile configuration
-  system. They are not shared with other profiles by the plugin. Preset
+  system. Use Export/Import to transfer a configuration between profiles. Preset
   commands are disabled while drawing a marker; malformed saved preset data
   is protected from accidental overwrite.
 
@@ -89,7 +96,7 @@ current RuneLite profile. Your existing markers open unchanged as an
 
 - Click **+ Group** to name and create a group. Its header contains a collapse
   button, group name, compact rename (pencil) and delete icons, a marker add
-  button, a manual enable checkbox, and a Tab open/Tab closed/Disabled status (Always enabled for Always).
+  button, a manual enable checkbox, and a Tab open/Tab closed/Disabled status (Always enabled for Always). Groups are separated by 16 px, and marker cards within a group by 9 px.
 - Open the group and choose **Enable when**. Available conditions are Always,
   Inventory, Equipment, Prayer, Magic, Combat, and Bank open.
   The plugin checks the selected side panel and actual widget visibility on
@@ -119,8 +126,8 @@ current RuneLite profile. Your existing markers open unchanged as an
 - Rename or delete groups using the icons next to the group name. Deleting a group moves its
   markers to Ungrouped, without deleting markers, rules, or effects.
 - Groups, conditions, and membership are saved per RuneLite profile. Old
-  markers are automatically Ungrouped; the global plus button and imports start
-  Ungrouped. A group plus button creates markers directly in that group.
+  markers are automatically Ungrouped; the global plus button starts
+  Ungrouped. Configuration import preserves saved groups and membership. A group plus button creates markers directly in that group.
 
 Example: create a group called Inventory, choose Inventory tab open, and move
 your inventory markers into it. They appear only when that tab is actually
@@ -150,20 +157,20 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
   back to a tab-specific group.
 - On login and Reset marker are retired; those rules/effects are stripped
   from loaded legacy markers and presets, while other rules and effects are
-  retained. The global Reset button is unchanged.
+  retained. The former Reset button has been replaced by Export.
 - **+ Effect** below that trigger adds an indented child with an effect dropdown,
   a target-marker dropdown when needed, an optional color picker, and
   up/down/delete controls. Effects run in displayed order. Each trigger owns
   its own independent list.
 - **Change fill color** changes the target marker's temporary fill color.
   Choose a color and opacity (0 is transparent; 255 is opaque). The saved
-  original fill is unchanged. Reset restores it.
+  original fill is unchanged. Reload the saved configuration to restore it.
 - **Wait X game ticks** has a tick count instead of a marker target. It pauses
   only the current effect sequence. Each activation starts an independent
   sequence using a snapshot of the effect list. Wait uses actual logged-in
   GameTick events, not milliseconds, and resumes on the Nth subsequent tick.
   Multiple waits and simultaneous activations are supported.
-  Removing or disabling the source trigger, removing its owner, resetting all,
+  Removing or disabling the source trigger, removing its owner, loading a configuration,
   changing profiles, logging out/hopping or disabling the plugin cancels
   unfinished sequences. Edits to effects apply to subsequent activations.
   The Test button obeys waits too; waits advance only on logged-in ticks.
@@ -172,8 +179,8 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
 - Remove a trigger to remove its children. Deleting a target marker removes
   effects that pointed to it; renaming does not break ID-based references.
 - Multiple triggers per marker are supported. There is no recursive triggering.
-- The Reset button cancels pending sequences and restores temporary visibility and border/fill color to their
-  saved native-style settings.
+- Reloading a saved configuration cancels pending sequences and restores
+  its saved visibility and border/fill settings.
 
 ## Example: click first marker, reveal second
 
@@ -182,15 +189,14 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
 3. Add effect 1: Hide marker → Marker 1.
 4. Add effect 2: Show marker → Marker 2.
 5. Collapse the panel if desired. Click inside Marker 1 in the game or use Test.
-6. Marker 1 disappears and Marker 2 appears. Reset restores both original states.
+6. Marker 1 disappears and Marker 2 appears. Reload a saved configuration to restore both original states.
 
 On click rules now run once on the left-button press inside a marker, even if the mouse moves before release. Movement, held-button drags and mouse release do not trigger additional effects. Normal clicks pass through to the game without synthetic input. Alt-click,
 creation clicks and consumed clicks do not run rules. Only the topmost visible
 marker with a matching rendered rectangle receives a click trigger. XP and
-login triggers can activate while their source marker is hidden. XP drops are
-detected as positive StatChanged XP deltas, not the drawn XP drop widget. Login
-runs on the first logged-in tick (including enabling the plugin while logged in
-and returning to a logged-in session). Rule effects alter temporary rendering
+tab triggers can activate while their source marker is hidden. XP drops are
+detected as positive StatChanged XP deltas, not the drawn XP drop widget.
+Rule effects alter temporary rendering
 state; manual show/hide and color tools change saved native preferences.
 
 ### Example with a delay
@@ -203,19 +209,19 @@ Marker 1 hides immediately; Marker 2 appears on the third subsequent game tick.
 Other triggers continue executing during the wait.
 
 The plugin does not generate input, change menus, or modify other plugins'
-configuration. The native config is only read during explicit import. Review
+configuration. Exported files contain only Dynamic Screen Markers configuration data. Review
 RuneLite's and Jagex's guidelines before attempting Plugin Hub publication;
 visual guidance can be subject to review depending on intended use.
 
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 56 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 59 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, and retired-rule migration.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing.
 
-A live RuneLite session, actual profile import and full in-game Alt-drag and
+A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
 was not exercised in this environment.
 

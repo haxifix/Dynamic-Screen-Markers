@@ -44,7 +44,8 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.awt.Color;
-import javax.swing.JOptionPane;
+import java.io.IOException;
+import java.nio.file.Path;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Skill;
@@ -189,6 +190,22 @@ public class DynamicMarkersPlugin extends Plugin
     public void deletePreset(String name){
         if(!canManagePresets())throw new IllegalStateException("Configurations are unavailable right now.");
         MarkerPresets next=presets.copy();next.delete(name);persistPresets(next);
+    }
+
+    public void exportConfiguration(Path path,boolean overwrite) throws IOException {
+        if(!canManagePresets())throw new IllegalStateException("Configurations are unavailable right now.");
+        String name=presets.active()==null?"Untitled configuration":presets.active();
+        new MarkerConfigurationFile(name,capturePreset()).write(gson,path,overwrite);
+    }
+    public String importConfiguration(Path path) throws IOException {
+        if(!canManagePresets())throw new IllegalStateException("Configurations are unavailable right now.");
+        MarkerConfigurationFile file=MarkerConfigurationFile.read(gson,path);
+        // Fully decode and validate marker/group IDs and effect targets before saving the imported copy.
+        preparePreset(file.snapshot,file.snapshot.groups(gson));
+        MarkerPresets next=presets.copy();
+        String name=next.addImported(file.name,file.snapshot);
+        persistPresets(next);
+        return name;
     }
 
     /** Decode and validate before removing any live overlay. */
@@ -593,35 +610,6 @@ public class DynamicMarkersPlugin extends Plugin
             if(value!=null)write.accept(to+suffix,value);
         }
     }
-    public void importNativeMarkers() {
-        if(loadError!=null||profileChanging)return;
-        try {
-            List<ScreenMarker> existing=readMarkers(gson,configManager.getConfiguration("screenmarkers","markers"));
-            int imported=0, skipped=0, invalid=0;
-            Set<Long> known=new HashSet<>();
-            for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().getImportedFrom()!=null)known.add(o.getMarker().getImportedFrom());
-            for(ScreenMarker src:existing) {
-                if(known.contains(src.getId())){skipped++;continue;}
-                String from="marker"+src.getId();
-                Dimension size=configManager.getConfiguration("runelite",from+"_preferredSize",Dimension.class);
-                Point location=configManager.getConfiguration("runelite",from+"_preferredLocation",Point.class);
-                String position=configManager.getConfiguration("runelite",from+"_preferredPosition");
-                if(size==null||size.width<=0||size.height<=0||(location==null&&position==null)
-                   ||src.getColor()==null||src.getFill()==null||src.getBorderThickness()<0){invalid++;continue;}
-                ScreenMarker copy=copyNativeMarker(src,nextId());
-                ScreenMarkerOverlay o=new ScreenMarkerOverlay(copy,client);
-                copyPlacement(from,o.getName(),key->configManager.getConfiguration("runelite",key),
-                    (key,value)->configManager.setConfiguration("runelite",key,value));
-                overlayManager.add(o);screenMarkers.add(o);known.add(src.getId());imported++;
-            }
-            updateConfig();pluginPanel.rebuild();
-            JOptionPane.showMessageDialog(pluginPanel,"Imported: "+imported+"\nAlready imported: "+skipped+"\nMissing/invalid geometry: "+invalid+
-                "\nOriginal markers are unchanged. Disable the original plugin to avoid duplicate boxes.");
-        } catch(RuntimeException ex) {
-            updateConfig();pluginPanel.rebuild();
-            JOptionPane.showMessageDialog(pluginPanel,"Import stopped. Any successfully copied markers were saved. Original data is unchanged.");
-        }
-    }
     public ScreenMarker find(long id){
         for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().getId()==id)return o.getMarker();
         return null;
@@ -632,11 +620,6 @@ public class DynamicMarkersPlugin extends Plugin
         if(sequencer.start(Collections.singletonList(rule),this::find)&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);}
-    public void resetAll() {
-        sequencer.clear();
-        for(ScreenMarkerOverlay o:screenMarkers)o.getMarker().resetRuntime();
-        pluginPanel.refreshIndicators();
-    }
     public void detach(ScreenMarkerOverlay o) {
         ScreenMarker m=o.getMarker();
         m.setAnchorWidget(null);m.setAnchorChild(-1);

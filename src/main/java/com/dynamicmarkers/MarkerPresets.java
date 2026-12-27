@@ -2,6 +2,7 @@ package com.dynamicmarkers;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonElement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -50,6 +51,9 @@ final class MarkerPresets {
             }
             return new Snapshot(gson.toJson(groups),gson.toJson(markers),geometry);
         }
+        JsonElement groupsJson(){return new JsonParser().parse(groups);}
+        JsonElement markersJson(){return new JsonParser().parse(markers);}
+        Map<String,String> placements(){return Collections.unmodifiableMap(placement);}
         static Snapshot empty(){return new Snapshot("[]","[]",Collections.emptyMap());}
         boolean isEmpty(){return equals(empty());}
         // Only touch keys belonging to the explicitly supplied overlays, never arbitrary saved keys.
@@ -89,6 +93,16 @@ final class MarkerPresets {
     void save(String name,Snapshot snapshot){
         if(!validName(name)||snapshot==null)throw new IllegalArgumentException("Choose a name between 1 and 80 characters.");
         presets.put(name,snapshot);active=name;
+    }
+    /** Import as a new saved copy; never change the active workspace or replace an existing preset. */
+    String addImported(String preferred,Snapshot snapshot){
+        if(!validName(preferred)||snapshot==null)throw new IllegalArgumentException("Invalid configuration name.");
+        String name=preferred;
+        for(int n=2;presets.containsKey(name);n++){
+            String suffix=" ("+n+")";
+            name=preferred.substring(0,Math.min(preferred.length(),80-suffix.length())).trim()+suffix;
+        }
+        presets.put(name,snapshot);return name;
     }
     void select(String name){
         if(name!=null&&!presets.containsKey(name))throw new IllegalArgumentException("Preset does not exist.");
