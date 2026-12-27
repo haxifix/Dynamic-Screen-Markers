@@ -52,14 +52,14 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
 - Rename, edit border/fill colors, choose thickness (including zero), toggle
   labels, show/hide, hover to preview hidden markers, and delete using the
   original controls. Previously imported native markers retain their origins and placements.
-- Click a highlighted widget or occupied inventory slot while creating a marker.
-  The **Follow widget or item** checkbox controls whether the marker follows
-  the selected widget's bounds or the selected item's inventory position.
+- Click a highlighted widget or occupied inventory/bank slot while creating a marker.
+  The outlined **Follow widget or item** checkbox controls whether the marker follows
+  the selected widget's bounds or the selected item's inventory or bank position.
   Leave it unchecked to create a fixed rectangle at the selected bounds.
   Freehand markers stay fixed regardless of the checkbox. Right-click cancels;
   there are no special item or slot selection mouse shortcuts.
 - To attach an existing fixed marker, expand its trigger panel, click
-  **Attach** next to **Follow widget**, left-click a widget or inventory item,
+  **Attach** next to **Follow widget or item**, left-click a widget, inventory or bank item,
   and confirm. Attach automatically follows the selected target, using the
   same selection and tracking system as creation. The marker keeps its name,
   styling, visibility, group and trigger/effect rules.
@@ -69,11 +69,16 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   remain compatible; for a previously misattached inventory widget, detach
   and reattach to select the item ID. Imported native markers preserve their
   original locations but do not acquire a live anchor automatically.
-- Item-follow markers track the item's ID and current inventory slot, using
-  the actual widget bounds. They disappear when the regular inventory is
-  hidden or the item ID is absent, and reappear when the item is available
-  again (subject to individual visibility and group conditions). They do not
-  follow items into the bank or equipment slots or track a changed item ID.
+- Item-follow markers track the item's ID and matching slot in the source
+  container (inventory or bank), using the actual widget bounds. The inventory
+  tracker supports the normal and bank-side inventory. Bank markers follow
+  rearrangements and scrolling in the standard bank grid; hidden, filtered
+  or off-screen bank items are suppressed and partially visible bounds are
+  clipped. They reappear when visible again (subject to marker/group state).
+  Moving an item between the inventory and bank does not move an anchor to
+  the other container. Equipment, special storage and custom bank layouts
+  are not covered. Bank source and original slot are saved and exported;
+  legacy inventory anchors remain unchanged.
 - For identical copies of an item, no unique per-copy identity is exposed:
   tracking keeps the current matching slot, prefers a newly matching slot
   after movement, and otherwise chooses the first matching slot. The
@@ -237,10 +242,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 72 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 77 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection and inventory item-follow behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher

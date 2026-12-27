@@ -263,4 +263,24 @@ public class SidebarTest {
             assertEquals(outer.getBackground().getRGB(),image.getRGB(inner.getWidth()/2,4));
         });
     }
+    @Test public void longerFollowLabelAndAttachButtonFitGroupedSidebar() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
+            ScreenMarker marker=new ScreenMarker(42,"Bank marker",3,Color.GREEN,new Color(0,true),true,false);
+            ScreenMarkerOverlay overlay=new ScreenMarkerOverlay(marker,null);
+            plugin.getScreenMarkers().add(overlay);
+            MarkerGroup group=plugin.createGroup("Bank");plugin.moveMarkers(java.util.Collections.singletonList(marker),group.getId());
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);
+            panel.setExpanded(42,true);panel.rebuild();panel.setSize(225,700);layout(panel);
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            JLabel label=(JLabel)all.stream().filter(c->c instanceof JLabel&&"Follow widget or item".equals(((JLabel)c).getText())).findFirst().get();
+            JButton attach=(JButton)all.stream().filter(c->c instanceof JButton&&"Attach".equals(((JButton)c).getText())).findFirst().get();
+            assertSame(label.getParent(),attach.getParent());
+            assertTrue(label.getWidth()>=label.getPreferredSize().width);
+            assertTrue(attach.getX()>=label.getX()+label.getWidth());
+            assertTrue(attach.getX()+attach.getWidth()<=attach.getParent().getWidth());
+            assertTrue(attach.getY()+attach.getHeight()<=attach.getParent().getHeight());
+        });
+    }
+
 }

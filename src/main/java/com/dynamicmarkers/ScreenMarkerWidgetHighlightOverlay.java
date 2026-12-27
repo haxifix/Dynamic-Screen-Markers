@@ -58,14 +58,27 @@ class ScreenMarkerWidgetHighlightOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-        // Capture the entire visible item grid, not just the last hovered menu entry.
+        // Capture the entire visible inventory and bank item grids, not just the last hovered menu entry.
         // The AWT selection handler can then hit-test its actual press coordinates.
-        plugin.setInventorySelections(plugin.isCreatingScreenMarker()&&!client.isMenuOpen()
-            ?InventoryItemAnchor.visibleSelections(client):java.util.Collections.emptyList());
+        java.util.List<InventoryItemAnchor.Selection> items=plugin.isCreatingScreenMarker()&&!client.isMenuOpen()
+            ?InventoryItemAnchor.visibleSelections(client):java.util.Collections.emptyList();
+        plugin.setInventorySelections(items);
 		if (!plugin.isCreatingScreenMarker() || plugin.isDrawingScreenMarker())
 		{
 			return null;
 		}
+
+        // Highlight the same item bounds the picker will use, including bank viewport clipping.
+        net.runelite.api.Point mouse=client.getMouseCanvasPosition();
+        if(mouse!=null){
+            InventoryItemAnchor.Selection item=InventoryItemAnchor.at(items,new java.awt.Point(mouse.getX(),mouse.getY()));
+            if(item!=null){
+                plugin.setSelectedWidgetBounds(null);
+                plugin.setSelectedWidgetId(null);
+                drawHighlight(graphics,item.bounds);
+                return null;
+            }
+        }
 
 		final MenuEntry[] menuEntries = client.getMenuEntries();
 		if (client.isMenuOpen() || menuEntries.length == 0)

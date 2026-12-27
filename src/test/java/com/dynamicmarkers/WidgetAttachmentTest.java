@@ -123,7 +123,7 @@ public class WidgetAttachmentTest {
                 DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(p);inject(p,"pluginPanel",panel);
                 panel.setExpanded(o.getMarker().getId(),true);panel.rebuild();
                 List<Component> all=new ArrayList<>();descendants(panel,all);
-                assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Follow widget".equals(((JLabel)c).getText())));
+                assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Follow widget or item".equals(((JLabel)c).getText())));
                 JButton attach=(JButton)all.stream().filter(c->c instanceof JButton&&"Attach".equals(((JButton)c).getText())).findFirst().get();
                 attach.doClick();assertTrue(p.isAttachingMarker(o));assertTrue(panel.getCreationPanel().isVisible());
                 select(p,-1);p.selectAt(new Point(90,99));p.completeSelection();p.finishCreation(false);
@@ -136,7 +136,7 @@ public class WidgetAttachmentTest {
                 detach.doClick();assertFalse(o.getMarker().isAnchored());assertTrue(o.isMovable());assertTrue(o.isResizable());
                 assertEquals(new Point(21,31),o.getPreferredLocation());assertEquals(new Dimension(40,50),o.getPreferredSize());
                 all.clear();descendants(panel,all);
-                assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Follow widget".equals(((JLabel)c).getText())));
+                assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Follow widget or item".equals(((JLabel)c).getText())));
                 assertTrue(all.stream().anyMatch(c->c instanceof JButton&&"Attach".equals(((JButton)c).getText())));
             }catch(Exception e){throw new RuntimeException(e);}
         });

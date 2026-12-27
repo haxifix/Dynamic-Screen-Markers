@@ -135,9 +135,37 @@ public class ScreenMarkerCreationPanel extends JPanel
 		add(instructionsLabel, BorderLayout.CENTER);
 		add(actionsContainer, BorderLayout.EAST);
         followWidget.setOpaque(false);
-        followWidget.setToolTipText("Follow the selected widget or inventory item; unchecked or freehand markers stay fixed.");
+        followWidget.setForeground(Color.WHITE);
+        followWidget.setIcon(new FollowCheckboxIcon(false));
+        followWidget.setSelectedIcon(new FollowCheckboxIcon(true));
+        followWidget.setIconTextGap(6);
+        followWidget.setToolTipText("Follow the selected widget, inventory item or bank item; unchecked or freehand markers stay fixed.");
         add(followWidget,BorderLayout.SOUTH);
 	}
+
+    /** A clearly outlined check indicator that remains visible on RuneLite's dark background. */
+    private static final class FollowCheckboxIcon implements javax.swing.Icon {
+        private final boolean checked;
+        FollowCheckboxIcon(boolean checked){this.checked=checked;}
+        @Override public int getIconWidth(){return 16;}
+        @Override public int getIconHeight(){return 16;}
+        @Override public void paintIcon(java.awt.Component c,java.awt.Graphics g,int x,int y){
+            java.awt.Graphics2D copy=(java.awt.Graphics2D)g.create();
+            try {
+                copy.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                copy.setColor(checked?new Color(0xFF981F):new Color(0x252525));
+                copy.fillRect(x+1,y+1,14,14);
+                copy.setColor(new Color(0xD0D0D0));
+                copy.setStroke(new java.awt.BasicStroke(1.5f));
+                copy.drawRect(x+1,y+1,13,13);
+                if(checked){
+                    copy.setColor(new Color(0x212121));
+                    copy.setStroke(new java.awt.BasicStroke(2f,java.awt.BasicStroke.CAP_ROUND,java.awt.BasicStroke.JOIN_ROUND));
+                    copy.drawPolyline(new int[]{x+4,x+7,x+12},new int[]{y+8,y+11,y+5},3);
+                }
+            }finally{copy.dispose();}
+        }
+    }
 
     public void setAttachmentMode(boolean attaching){
         attachmentMode=attaching;

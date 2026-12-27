@@ -74,14 +74,16 @@ final class TriggerTreePanel extends JPanel {
         if(marker.getMarker().isAnchored()){
             JPanel anchor=row();
             JLabel description=new JLabel(marker.getMarker().getAnchorItemId()!=null?"Following item":"Following widget");
-            if(marker.getMarker().getAnchorItemId()!=null)description.setToolTipText("Inventory item ID: "+marker.getMarker().getAnchorItemId());
+            if(marker.getMarker().getAnchorItemId()!=null)description.setToolTipText((marker.getMarker().isBankItemAnchor()?"Bank item ID: ":"Inventory item ID: ")+marker.getMarker().getAnchorItemId());
             anchor.add(description);
             anchor.add(button("Detach","Return to original placement",()->plugin.detach(marker)));
             addLine(this,anchor);
         } else {
             JPanel anchor=row();
-            anchor.add(new JLabel("Follow widget"));
-            JButton attach=button("Attach","Select a widget or inventory item for this marker to follow",()->parent.beginAttachment(marker));
+            JLabel description=new JLabel("Follow widget or item");
+            description.setFont(net.runelite.client.ui.FontManager.getRunescapeSmallFont());
+            anchor.add(description);
+            JButton attach=button("Attach","Select a widget, inventory item, or bank item for this marker to follow",()->parent.beginAttachment(marker));
             attach.setEnabled(!plugin.isCreatingScreenMarker());
             anchor.add(attach);
             addLine(this,anchor);

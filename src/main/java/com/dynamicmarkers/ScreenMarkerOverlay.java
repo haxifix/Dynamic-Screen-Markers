@@ -50,11 +50,12 @@ public class ScreenMarkerOverlay extends Overlay
     void disableManualPlacement(){setMovable(false);setResizable(false);}
 
     /** An existing overlay needs a fresh tracker, seeded with the chosen copy's slot. */
-    void followInventoryItem(int itemId,int slot){
+    void followItem(int itemId,int slot,boolean bank){
         itemTracker=new InventoryItemAnchor.Tracker(slot);
         marker.setAnchorWidget(null);
         marker.setAnchorChild(-1);
         marker.setAnchorItemSlot(slot);
+        marker.setAnchorItemBank(bank?Boolean.TRUE:null);
         marker.setAnchorItemId(itemId);
     }
 
@@ -83,8 +84,9 @@ public class ScreenMarkerOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
         Integer itemId=marker.getAnchorItemId();
+        boolean bank=marker.isBankItemAnchor();
         // Keep tracking even when the group or individual marker is temporarily hidden.
-        int itemSlot=itemId==null?-1:itemTracker.resolve(InventoryItemAnchor.readIds(client),itemId);
+        int itemSlot=itemId==null?-1:itemTracker.resolve(InventoryItemAnchor.readIds(client,bank),itemId);
 		if (!marker.isRendered())
 		{
 			renderedBounds=new Rectangle();
@@ -95,7 +97,7 @@ public class ScreenMarkerOverlay extends Overlay
         Rectangle actual = new Rectangle(getBounds());
         Integer anchor = marker.getAnchorWidget();
         if(itemId!=null){
-            actual=InventoryItemAnchor.bounds(client,itemSlot,itemId);
+            actual=InventoryItemAnchor.bounds(client,itemSlot,itemId,bank);
             if(actual==null){renderedBounds=new Rectangle();return null;}
             preferredSize=actual.getSize();
         } else if(anchor!=null){
