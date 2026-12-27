@@ -52,30 +52,23 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
 - Rename, edit border/fill colors, choose thickness (including zero), toggle
   labels, show/hide, hover to preview hidden markers, and delete using the
   original controls. Previously imported native markers retain their origins and placements.
-- Widget selection in the native Screen Markers code snaps to the selected
-  widget's bounds at creation. The optional **Follow selected widget** checkbox
-  now makes a newly selected widget marker follow the current widget bounds,
-  and suppresses it when the widget disappears or is hidden. Freehand markers
-  remain ordinary markers. Live-follow markers are locked against Alt-drag;
-  expand their trigger panel and select Detach to return to the original static
-  placement. Imported markers preserve their native origin/placement; they
-  do not gain a new live-widget ID, because the original does not store one.
-- To attach an existing fixed marker, expand its trigger panel, then click
-  **Attach** next to **Follow widget**. Click an ordinary widget to follow its
-  bounds, or left- or right-click an occupied inventory slot to follow the
-  item itself using the same tracker as right-click creation. Shift-left-click
-  an inventory widget to follow the slot instead. Confirm in the picker
-  beneath that marker; cancel or right-click outside an occupied inventory
-  slot to leave the existing marker unchanged. The marker keeps its name,
-  styling, visibility, group and trigger/effect rules. The row reads
+- Click a highlighted widget or occupied inventory slot while creating a marker.
+  The **Follow widget or item** checkbox controls whether the marker follows
+  the selected widget's bounds or the selected item's inventory position.
+  Leave it unchecked to create a fixed rectangle at the selected bounds.
+  Freehand markers stay fixed regardless of the checkbox. Right-click cancels;
+  there are no special item or slot selection mouse shortcuts.
+- To attach an existing fixed marker, expand its trigger panel, click
+  **Attach** next to **Follow widget**, left-click a widget or inventory item,
+  and confirm. Attach automatically follows the selected target, using the
+  same selection and tracking system as creation. The marker keeps its name,
+  styling, visibility, group and trigger/effect rules.
+- Live-follow markers are locked against Alt-drag. The row reads
   **Following widget** or **Following item**, with **Detach** available to
-  return to the previous fixed placement. For an inventory marker previously
-  attached as a widget in v0.6.1, detach and reattach to select the item ID.
-- During marker creation, **right-click an occupied slot in the normal inventory**
-  to select that item instead of the slot; then confirm as usual. The
-  Follow selected widget checkbox is not required for item following. Left
-  clicks retain their original selection behavior, and right-clicking away
-  from an occupied inventory item still cancels creation.
+  restore the previous fixed placement. Existing saved widget/item anchors
+  remain compatible; for a previously misattached inventory widget, detach
+  and reattach to select the item ID. Imported native markers preserve their
+  original locations but do not acquire a live anchor automatically.
 - Item-follow markers track the item's ID and current inventory slot, using
   the actual widget bounds. They disappear when the regular inventory is
   hidden or the item ID is absent, and reappear when the item is available
@@ -247,7 +240,7 @@ All Java source compiled against the RuneLite 1.13.10 client/API with
 Lombok delombok and Eclipse Java Compiler (Java 11 target). All 72 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, explicit slot tracking, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection and inventory item-follow behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher

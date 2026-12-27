@@ -59,7 +59,7 @@ class ScreenMarkerWidgetHighlightOverlay extends Overlay
 	public Dimension render(Graphics2D graphics)
 	{
         // Capture the entire visible item grid, not just the last hovered menu entry.
-        // The AWT right-click handler can then hit-test its actual press coordinates.
+        // The AWT selection handler can then hit-test its actual press coordinates.
         plugin.setInventorySelections(plugin.isCreatingScreenMarker()&&!client.isMenuOpen()
             ?InventoryItemAnchor.visibleSelections(client):java.util.Collections.emptyList());
 		if (!plugin.isCreatingScreenMarker() || plugin.isDrawingScreenMarker())

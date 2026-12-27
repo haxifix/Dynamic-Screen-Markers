@@ -53,9 +53,7 @@ public class ScreenMarkerCreationPanel extends JPanel
 	private final JLabel confirmLabel = new JLabel();
 	private boolean lockedConfirm = true;
     private boolean attachmentMode;
-    private final JPanel options=new JPanel(new GridLayout(2,1));
-    private final JLabel attachmentHint=new JLabel("Shift-click to follow slot");
-    private final JCheckBox followWidget = new JCheckBox("Follow selected widget");
+    private final JCheckBox followWidget = new JCheckBox("Follow widget or item");
     public boolean isFollowWidget(){return followWidget.isSelected();}
 
 	static
@@ -137,36 +135,22 @@ public class ScreenMarkerCreationPanel extends JPanel
 		add(instructionsLabel, BorderLayout.CENTER);
 		add(actionsContainer, BorderLayout.EAST);
         followWidget.setOpaque(false);
-        followWidget.setToolTipText("Make a selected widget marker follow its current position and size; freehand boxes stay fixed.");
-        options.setOpaque(false);options.add(followWidget);
-        JLabel itemHint=new JLabel("Right-click inventory item to follow");
-        itemHint.setFont(FontManager.getRunescapeSmallFont());
-        itemHint.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-        options.add(itemHint);
-        attachmentHint.setFont(FontManager.getRunescapeSmallFont());
-        attachmentHint.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-        attachmentHint.setToolTipText("Click or right-click an inventory item to track it. Shift-left-click tracks the widget slot instead.");
-        attachmentHint.setVisible(false);
-        JPanel hints=new JPanel(new BorderLayout());
-        hints.setOpaque(false);
-        hints.add(options,BorderLayout.NORTH);
-        hints.add(attachmentHint,BorderLayout.SOUTH);
-        add(hints,BorderLayout.SOUTH);
+        followWidget.setToolTipText("Follow the selected widget or inventory item; unchecked or freehand markers stay fixed.");
+        add(followWidget,BorderLayout.SOUTH);
 	}
 
     public void setAttachmentMode(boolean attaching){
         attachmentMode=attaching;
-        options.setVisible(!attaching);
-        attachmentHint.setVisible(attaching);
+        followWidget.setVisible(!attaching);
         lockConfirm();
     }
 
 	/* Unlocks the confirm button */
-	public void unlockConfirm(boolean followingItem)
+	public void unlockConfirm()
 	{
 		this.confirmLabel.setIcon(CONFIRM_ICON);
 		this.lockedConfirm = false;
-		instructionsLabel.setText(followingItem?"Item selected. Confirm.":attachmentMode?"Confirm attachment.":"Confirm or cancel to finish.");
+		instructionsLabel.setText(attachmentMode?"Confirm attachment.":"Confirm or cancel to finish.");
 	}
 
 	/* Locks the confirm button */

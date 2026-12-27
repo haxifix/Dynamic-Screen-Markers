@@ -107,34 +107,76 @@ public class InventoryItemAnchorTest {
         assertNull(InventoryItemAnchor.at(snapshot,inv.center(0)));
         inv.hidden=true;assertTrue(InventoryItemAnchor.visibleSelections(inv.client).isEmpty());
     }
-    @Test public void rightClickSelectsItemButLeftClickStillCreatesOrdinaryMarker() throws Exception {
-        DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
-        Constructor<ScreenMarkerCreationOverlay> ctor=ScreenMarkerCreationOverlay.class.getDeclaredConstructor(DynamicMarkersPlugin.class);
-        ctor.setAccessible(true);
-        Field f=DynamicMarkersPlugin.class.getDeclaredField("overlay");f.setAccessible(true);f.set(plugin,ctor.newInstance(plugin));
-        assertTrue(plugin.beginMarkerCreation(null));
-        Inventory inv=new Inventory();inv.set(2,ITEM);
-        plugin.setInventorySelections(InventoryItemAnchor.visibleSelections(inv.client));
-        ScreenMarkerMouseListener listener=new ScreenMarkerMouseListener(plugin);
-        Point p=inv.center(2);
-        MouseEvent right=new MouseEvent(new JPanel(),MouseEvent.MOUSE_PRESSED,1,0,p.x,p.y,1,false,MouseEvent.BUTTON3);
-        listener.mousePressed(right);
-        assertTrue(right.isConsumed());assertTrue(plugin.isCreatingScreenMarker());assertNotNull(plugin.getCurrentMarker());
-        assertEquals(Integer.valueOf(ITEM),plugin.getCurrentMarker().getAnchorItemId());
-        assertEquals(Integer.valueOf(2),plugin.getCurrentMarker().getAnchorItemSlot());
-        assertEquals(Inventory.bounds(2).x,plugin.getCurrentMarker().getFallbackX());
-        plugin.setSelectedWidgetBounds(Inventory.bounds(2));
-        plugin.setSelectedWidgetId(InterfaceID.Inventory.ITEMS);plugin.setSelectedWidgetChild(2);
-        MouseEvent left=new MouseEvent(new JPanel(),MouseEvent.MOUSE_PRESSED,2,0,p.x,p.y,1,false,MouseEvent.BUTTON1);
-        listener.mousePressed(left);
-        assertTrue(left.isConsumed());assertNull(plugin.getCurrentMarker().getAnchorItemId());
-        assertTrue(plugin.isCreatingScreenMarker());
-        MouseEvent outside=new MouseEvent(new JPanel(),MouseEvent.MOUSE_PRESSED,3,0,1,1,1,false,MouseEvent.BUTTON3);
-        listener.mousePressed(outside);assertFalse(plugin.isCreatingScreenMarker());
+    @Test public void creationCheckboxControlsBothItemsAndWidgetsAndFreehandStaysFixed() throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(()->{
+            try {
+                DynamicMarkersPlugin plugin=attachmentPlugin();
+                Inventory inv=new Inventory();inv.set(2,ITEM);
+                Field client=DynamicMarkersPlugin.class.getDeclaredField("client");
+                client.setAccessible(true);client.set(plugin,inv.client);
+                com.dynamicmarkers.ui.DynamicMarkersPluginPanel panel=new com.dynamicmarkers.ui.DynamicMarkersPluginPanel(plugin);
+                Field f=DynamicMarkersPlugin.class.getDeclaredField("pluginPanel");f.setAccessible(true);f.set(plugin,panel);
+                javax.swing.JCheckBox follow=(javax.swing.JCheckBox)Arrays.stream(panel.getCreationPanel().getComponents())
+                    .filter(c->c instanceof javax.swing.JCheckBox).findFirst().get();
+                assertEquals("Follow widget or item",follow.getText());assertFalse(follow.isSelected());
+                ScreenMarkerMouseListener listener=new ScreenMarkerMouseListener(plugin);
+                panel.beginCreation(null);selectInventory(plugin,inv,2);
+                MouseEvent click=press(MouseEvent.BUTTON1,0,inv.center(2));listener.mousePressed(click);
+                assertTrue(click.isConsumed());assertFalse(plugin.getCurrentMarker().isAnchored());
+                plugin.finishCreation(false);
+                ScreenMarkerOverlay fixed=plugin.getScreenMarkers().get(0);
+                assertFalse(fixed.getMarker().isAnchored());assertTrue(fixed.isMovable());
+                assertEquals(Inventory.bounds(2).getLocation(),fixed.getPreferredLocation());
+                assertEquals(Inventory.bounds(2).getSize(),fixed.getPreferredSize());
+
+                panel.beginCreation(null);selectInventory(plugin,inv,2);
+                listener.mousePressed(press(MouseEvent.BUTTON1,0,inv.center(2)));
+                assertFalse(plugin.getCurrentMarker().isAnchored());
+                follow.setSelected(true); // deciding after selection works
+                plugin.finishCreation(false);
+                ScreenMarkerOverlay item=plugin.getScreenMarkers().get(1);
+                assertEquals(Integer.valueOf(ITEM),item.getMarker().getAnchorItemId());
+                assertEquals(Integer.valueOf(2),item.getMarker().getAnchorItemSlot());
+                assertFalse(item.isMovable());assertFalse(item.isResizable());
+                Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+                try {
+                    assertNotNull(item.render(g));assertEquals(Inventory.bounds(2),item.getRenderedBounds());
+                    inv.set(2,-1);inv.set(5,ITEM);
+                    assertNotNull(item.render(g));assertEquals(Inventory.bounds(5),item.getRenderedBounds());
+                } finally {g.dispose();}
+
+                Rectangle widget=new Rectangle(250,260,32,20);
+                panel.beginCreation(null);
+                plugin.setSelectedWidgetId(123456);plugin.setSelectedWidgetChild(-1);plugin.setSelectedWidgetBounds(widget);
+                listener.mousePressed(press(MouseEvent.BUTTON1,0,new Point(260,270)));
+                plugin.finishCreation(false);
+                assertEquals(Integer.valueOf(123456),plugin.getScreenMarkers().get(2).getMarker().getAnchorWidget());
+
+                panel.beginCreation(null);
+                plugin.setSelectedWidgetId(123456);plugin.setSelectedWidgetChild(-1);plugin.setSelectedWidgetBounds(widget);
+                listener.mousePressed(press(MouseEvent.BUTTON1,0,new Point(260,270)));
+                follow.setSelected(false);plugin.finishCreation(false);
+                assertFalse(plugin.getScreenMarkers().get(3).getMarker().isAnchored());
+
+                panel.beginCreation(null);follow.setSelected(true);
+                listener.mousePressed(press(MouseEvent.BUTTON1,0,new Point(1,1)));
+                plugin.resizeMarker(new Point(35,45));plugin.finishCreation(false);
+                assertFalse(plugin.getScreenMarkers().get(4).getMarker().isAnchored());
+                assertEquals(new Dimension(34,44),plugin.getScreenMarkers().get(4).getPreferredSize());
+
+                // Right-click over an occupied inventory slot has no item-selection side effect.
+                panel.beginCreation(null);selectInventory(plugin,inv,5);
+                listener.mousePressed(press(MouseEvent.BUTTON3,0,inv.center(5)));
+                assertFalse(plugin.isCreatingScreenMarker());assertNull(plugin.getCurrentMarker());
+                assertEquals(5,plugin.getScreenMarkers().size());
+            } catch(Exception e){throw new RuntimeException(e);}
+        });
     }
     private DynamicMarkersPlugin attachmentPlugin() throws Exception {
         DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){
             @Override public void updateConfig(){}
+            @Override void saveMarkerPlacement(ScreenMarkerOverlay o){}
+            @Override void registerMarkerOverlay(ScreenMarkerOverlay o){}
         };
         Constructor<ScreenMarkerCreationOverlay> ctor=ScreenMarkerCreationOverlay.class.getDeclaredConstructor(DynamicMarkersPlugin.class);
         ctor.setAccessible(true);
@@ -194,51 +236,41 @@ public class InventoryItemAnchorTest {
         assertEquals(Integer.valueOf(2),restored.getAnchorItemSlot());assertTrue(restored.hasValidItemAnchor());
     }
 
-    @Test public void rightAttachUsesItemTrackingAndOutsideRightClickCancels() throws Exception {
+    @Test public void rightClickCancelsAttachmentEvenOverAnItem() throws Exception {
         DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
         inv.set(4,ITEM);ScreenMarkerOverlay o=fixedMarker(plugin,inv);
         ScreenMarkerMouseListener listener=new ScreenMarkerMouseListener(plugin);
         assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,4);
         MouseEvent click=press(MouseEvent.BUTTON3,0,inv.center(4));listener.mousePressed(click);
-        assertTrue(click.isConsumed());assertTrue(plugin.isAttachingWidget());assertFalse(o.getMarker().isAnchored());
-        listener.mousePressed(press(MouseEvent.BUTTON3,0,new Point(1,1)));
-        assertFalse(plugin.isCreatingScreenMarker());assertFalse(o.getMarker().isAnchored());
+        assertTrue(click.isConsumed());assertFalse(plugin.isAttachingWidget());assertFalse(o.getMarker().isAnchored());
         assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,4);
-        listener.mousePressed(press(MouseEvent.BUTTON3,0,inv.center(4)));plugin.finishCreation(false);
-        assertEquals(Integer.valueOf(ITEM),o.getMarker().getAnchorItemId());assertEquals(Integer.valueOf(4),o.getMarker().getAnchorItemSlot());
+        listener.mousePressed(press(MouseEvent.BUTTON1,0,inv.center(4)));
+        listener.mousePressed(press(MouseEvent.BUTTON3,0,inv.center(4)));
+        assertFalse(plugin.isCreatingScreenMarker());assertFalse(o.getMarker().isAnchored());
     }
 
-    @Test public void shiftAttachPreservesExplicitSlotFollowing() throws Exception {
+    @Test public void shiftModifierNoLongerChangesItemAttachment() throws Exception {
         DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
         inv.set(2,ITEM);ScreenMarkerOverlay o=fixedMarker(plugin,inv);
         assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,2);
-        ScreenMarkerMouseListener listener=new ScreenMarkerMouseListener(plugin);
-        listener.mousePressed(press(MouseEvent.BUTTON1,0,inv.center(2)));
-        listener.mousePressed(press(MouseEvent.BUTTON1,MouseEvent.SHIFT_DOWN_MASK,inv.center(2)));
+        new ScreenMarkerMouseListener(plugin).mousePressed(press(MouseEvent.BUTTON1,MouseEvent.SHIFT_DOWN_MASK,inv.center(2)));
         plugin.finishCreation(false);
-        assertNull(o.getMarker().getAnchorItemId());
-        assertEquals(Integer.valueOf(InterfaceID.Inventory.ITEMS),o.getMarker().getAnchorWidget());
-        assertEquals(2,o.getMarker().getAnchorChild());
-        Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
-        try{
-            assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
-            inv.set(2,-1);inv.set(5,ITEM);
-            assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
-        }finally{g.dispose();}
+        assertEquals(Integer.valueOf(ITEM),o.getMarker().getAnchorItemId());
+        assertEquals(Integer.valueOf(2),o.getMarker().getAnchorItemSlot());assertNull(o.getMarker().getAnchorWidget());
     }
 
     @Test public void reattachingSameItemTypeReseedsTrackerToNewSelectedCopy() throws Exception {
         DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
         inv.set(2,ITEM);inv.set(7,ITEM);ScreenMarkerOverlay o=fixedMarker(plugin,inv);
         assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,2);
-        assertTrue(plugin.pickItemForAttachment(inv.center(2)));plugin.finishCreation(false);
+        plugin.selectAt(inv.center(2));plugin.finishCreation(false);
         Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
         try{
             assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
             // Simulate detach without requiring the RuneLite OverlayManager.
             o.getMarker().setAnchorItemId(null);o.getMarker().setAnchorItemSlot(null);o.enableManualPlacement();
             assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,7);
-            assertTrue(plugin.pickItemForAttachment(inv.center(7)));plugin.finishCreation(false);
+            plugin.selectAt(inv.center(7));plugin.finishCreation(false);
             assertNotNull(o.render(g));assertEquals(Inventory.bounds(7),o.getRenderedBounds());
         }finally{g.dispose();}
     }

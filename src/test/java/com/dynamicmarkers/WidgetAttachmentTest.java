@@ -98,7 +98,7 @@ public class WidgetAttachmentTest {
             return null;
         });
         ScreenMarkerOverlay o=addMarker(p,client);o.getMarker().setVisible(true);
-        assertTrue(p.beginWidgetAttachment(o));select(p,3);p.pickWidgetForAttachment(new Point(90,99));p.finishCreation(false);
+        assertTrue(p.beginWidgetAttachment(o));select(p,3);p.selectAt(new Point(90,99));p.finishCreation(false);
         Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
         try {
             assertNotNull(o.render(g));assertEquals(BOX,o.getRenderedBounds());
@@ -126,7 +126,7 @@ public class WidgetAttachmentTest {
                 assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Follow widget".equals(((JLabel)c).getText())));
                 JButton attach=(JButton)all.stream().filter(c->c instanceof JButton&&"Attach".equals(((JButton)c).getText())).findFirst().get();
                 attach.doClick();assertTrue(p.isAttachingMarker(o));assertTrue(panel.getCreationPanel().isVisible());
-                select(p,-1);p.pickWidgetForAttachment(new Point(90,99));p.completeSelection();p.finishCreation(false);
+                select(p,-1);p.selectAt(new Point(90,99));p.completeSelection();p.finishCreation(false);
                 all.clear();descendants(panel,all);
                 assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Following widget".equals(((JLabel)c).getText())));
                 assertTrue(all.stream().anyMatch(c->c instanceof JButton&&"Detach".equals(((JButton)c).getText())));

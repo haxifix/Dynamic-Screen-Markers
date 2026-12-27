@@ -24,7 +24,6 @@
  */
 package com.dynamicmarkers;
 
-import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import javax.swing.SwingUtilities;
 import net.runelite.client.input.MouseAdapter;
@@ -58,38 +57,8 @@ class ScreenMarkerMouseListener extends MouseAdapter
 			return event;
 		}
 
-        if(plugin.isAttachingWidget()){
-            if(SwingUtilities.isLeftMouseButton(event)){
-                // Clicking an occupied inventory slot follows the item; Shift preserves slot anchoring.
-                if(event.isShiftDown()||!plugin.pickItemForAttachment(event.getPoint()))
-                    plugin.pickWidgetForAttachment(event.getPoint());
-            } else if(SwingUtilities.isRightMouseButton(event)){
-                if(plugin.pickItemForAttachment(event.getPoint()))plugin.completeSelection();
-                else plugin.finishCreation(true);
-            }
-            event.consume();
-            return event;
-        }
-
-		if (SwingUtilities.isLeftMouseButton(event))
-		{
-			final Rectangle bounds = plugin.getSelectedWidgetBounds();
-
-			if (bounds != null)
-			{
-				plugin.startCreation(bounds.getLocation(), bounds.getSize());
-			}
-			else
-			{
-				plugin.startCreation(event.getPoint());
-			}
-		}
-		else if (plugin.isCreatingScreenMarker())
-		{
-            if(SwingUtilities.isRightMouseButton(event)&&plugin.startItemCreation(event.getPoint()))
-                plugin.completeSelection();
-            else plugin.finishCreation(true);
-		}
+        if(SwingUtilities.isLeftMouseButton(event))plugin.selectAt(event.getPoint());
+        else if(SwingUtilities.isRightMouseButton(event)&&plugin.isCreatingScreenMarker())plugin.finishCreation(true);
 
 		event.consume();
 		return event;
