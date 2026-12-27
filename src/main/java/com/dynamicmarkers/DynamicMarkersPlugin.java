@@ -402,7 +402,10 @@ public class DynamicMarkersPlugin extends Plugin
     private String loadError;
     private final MarkerPressListener triggerMouse = new MarkerPressListener(
         () -> creatingScreenMarker,
-        (x,y) -> dispatch(() -> handleClick(x,y))
+        (x,y) -> {
+            boolean menuOpen=client!=null&&client.isMenuOpen();
+            dispatch(() -> handleClick(x,y,menuOpen));
+        }
     );
 
 	@Override
@@ -551,17 +554,27 @@ public class DynamicMarkersPlugin extends Plugin
             pluginPanel.getCreationPanel().unlockConfirm();
 	}
 
-	public void deleteMarker(final ScreenMarkerOverlay marker)
-	{
-		if(isAttachingMarker(marker))finishCreation(true);
-		screenMarkers.remove(marker);
-        for(TriggerEngine.Rule r:marker.getMarker().getRules())sequencer.cancel(r);
-        for(ScreenMarkerOverlay other:screenMarkers) for(TriggerEngine.Rule r:other.getMarker().getRules()) r.effects.removeIf(e->e.type.requiresTarget()&&e.target==marker.getMarker().getId());
-		overlayManager.remove(marker);
-		overlayManager.resetOverlay(marker);
-		pluginPanel.rebuild();
-		updateConfig();
-	}
+    public void deleteMarker(final ScreenMarkerOverlay marker){
+        deleteMarkers(Collections.singletonList(marker));
+    }
+
+    void removeMarkerOverlay(ScreenMarkerOverlay marker){overlayManager.remove(marker);overlayManager.resetOverlay(marker);}
+    private void deleteMarkers(List<ScreenMarkerOverlay> markers){
+        Set<Long> removed=new HashSet<>();
+        for(ScreenMarkerOverlay marker:markers){
+            if(!screenMarkers.contains(marker))continue;
+            if(isAttachingMarker(marker))finishCreation(true);
+            if(!screenMarkers.remove(marker))continue;
+            removed.add(marker.getMarker().getId());
+            for(TriggerEngine.Rule r:marker.getMarker().getRules())sequencer.cancel(r);
+            removeMarkerOverlay(marker);
+        }
+        if(removed.isEmpty())return;
+        for(ScreenMarkerOverlay other:screenMarkers)for(TriggerEngine.Rule r:other.getMarker().getRules())
+            r.effects.removeIf(e->e.type.requiresTarget()&&removed.contains(e.target));
+        if(pluginPanel!=null)pluginPanel.rebuild();
+        updateConfig();
+    }
 
 	void resizeMarker(Point point)
 	{
@@ -703,16 +716,24 @@ public class DynamicMarkersPlugin extends Plugin
         updateConfig();pluginPanel.rebuild();
     }
     static final String ADD_WORLD_MARKER="Add Dynamic Marker";
+    static final String REMOVE_WORLD_MARKERS="Remove Dynamic Markers";
     @Subscribe public void onMenuOpened(MenuOpened event){
         if(!active||creatingScreenMarker||profileChanging||switchingPreset||loadError!=null
             ||client.getGameState()!=GameState.LOGGED_IN||!client.isKeyPressed(KeyCode.KC_SHIFT))return;
         int token=generation;
-        for(WorldMarkerAnchor.Selection selection:WorldMarkerAnchor.menuTargets(client,event.getMenuEntries())){
-            client.getMenu().createMenuEntry(-1).setOption(ADD_WORLD_MARKER).setTarget(selection.target)
-                .setType(MenuAction.RUNELITE).setForceLeftClick(false).onClick(e->{
+        net.runelite.api.MenuEntry[] entries=event.getMenuEntries();
+        // RuneLite stores menu entries bottom-to-top: keep Cancel lowest and native actions above ours.
+        int index=entries!=null&&entries.length>0&&entries[0].getType()==MenuAction.CANCEL?1:0;
+        for(WorldMarkerAnchor.Selection selection:WorldMarkerAnchor.menuTargets(client,entries)){
+            List<ScreenMarkerOverlay> matched=screenMarkers.stream()
+                .filter(o->o.matchesWorldSelection(selection)).collect(Collectors.toList());
+            client.getMenu().createMenuEntry(index++).setOption(matched.isEmpty()?ADD_WORLD_MARKER:REMOVE_WORLD_MARKERS)
+                .setTarget(selection.target).setType(MenuAction.RUNELITE).setForceLeftClick(false).onClick(e->{
                     SwingUtilities.invokeLater(()->{
-                        if(active&&token==generation&&!creatingScreenMarker&&!profileChanging&&!switchingPreset&&loadError==null)
-                            addWorldMarker(selection);
+                        if(active&&token==generation&&!creatingScreenMarker&&!profileChanging&&!switchingPreset&&loadError==null){
+                            if(matched.isEmpty())addWorldMarker(selection);
+                            else deleteMarkers(matched);
+                        }
                     });
                 });
         }
@@ -732,11 +753,11 @@ public class DynamicMarkersPlugin extends Plugin
         return world;
     }
 
-    private void handleClick(int x,int y){
+    private void handleClick(int x,int y,boolean menuOpen){
         List<ScreenMarkerOverlay> list=new ArrayList<>(screenMarkers);
         for(int i=list.size()-1;i>=0;i--){
             ScreenMarkerOverlay o=list.get(i);
-            if(o.getMarker().isGroupActive()&&o.getMarker().isRuntimeVisible()&&o.containsPoint(x,y)){
+            if((!menuOpen||o.getMarker().getWorldAnchor()==null)&&o.getMarker().isGroupActive()&&o.getMarker().isRuntimeVisible()&&o.containsPoint(x,y)){
                 List<TriggerEngine.Rule> matched=new ArrayList<>();
                 for(TriggerEngine.Rule r:o.getMarker().getRules())if(TriggerEngine.matches(r,TriggerEngine.Trigger.CLICK,"",0))matched.add(r);
                 if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();

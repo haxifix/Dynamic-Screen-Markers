@@ -1,7 +1,6 @@
 package com.dynamicmarkers;
 
 import java.awt.Shape;
-import java.awt.geom.Area;
 import java.util.*;
 import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
@@ -33,9 +32,10 @@ public final class WorldMarkerAnchor {
         final WorldMarkerAnchor anchor;
         final String name,target;
         final NPC npc;
+        final TileObject object;
         final WorldPoint actual;
-        Selection(WorldMarkerAnchor anchor,String name,String target,NPC npc,WorldPoint actual){
-            this.anchor=anchor;this.name=name;this.target=target;this.npc=npc;this.actual=actual;
+        Selection(WorldMarkerAnchor anchor,String name,String target,NPC npc,TileObject object,WorldPoint actual){
+            this.anchor=anchor;this.name=name;this.target=target;this.npc=npc;this.object=object;this.actual=actual;
         }
     }
 
@@ -62,7 +62,7 @@ public final class WorldMarkerAnchor {
                         WorldPoint actual=npc.getWorldLocation();
                         WorldPoint saved=canonical(view,npc.getLocalLocation(),actual);
                         String name=plain(npc.getName(),"NPC "+npc.getId());
-                        if(saved!=null)selection=new Selection(new WorldMarkerAnchor(Kind.NPC,npc.getId(),saved,view.isInstance()),name,name,npc,actual);
+                        if(saved!=null)selection=new Selection(new WorldMarkerAnchor(Kind.NPC,npc.getId(),saved,view.isInstance()),name,coloredTarget(entry.getTarget(),name,"ffff00"),npc,null,actual);
                     }
                     break;
                 case GAME_OBJECT_FIRST_OPTION: case GAME_OBJECT_SECOND_OPTION: case GAME_OBJECT_THIRD_OPTION:
@@ -75,7 +75,7 @@ public final class WorldMarkerAnchor {
                         WorldPoint actual=tile.getWorldLocation();
                         WorldPoint saved=canonical(view,tile.getLocalLocation(),actual);
                         String name=plain(entry.getTarget(),"Object "+object.getId());
-                        if(saved!=null)selection=new Selection(new WorldMarkerAnchor(Kind.OBJECT,object.getId(),saved,view.isInstance()),name,name,null,actual);
+                        if(saved!=null)selection=new Selection(new WorldMarkerAnchor(Kind.OBJECT,object.getId(),saved,view.isInstance()),name,coloredTarget(entry.getTarget(),name,"00ffff"),null,object,actual);
                     }
                     break;
                 case WALK:
@@ -85,7 +85,7 @@ public final class WorldMarkerAnchor {
                         WorldPoint actual=ground.getWorldLocation();
                         WorldPoint saved=canonical(view,ground.getLocalLocation(),actual);
                         if(saved!=null)selection=new Selection(new WorldMarkerAnchor(Kind.TILE,-1,saved,view.isInstance()),
-                            "Ground tile","Tile ("+saved.getX()+", "+saved.getY()+")",null,actual);
+                            "Ground tile","Tile",null,null,actual);
                     }
                     break;
                 default:break;
@@ -103,7 +103,7 @@ public final class WorldMarkerAnchor {
             if(mouse!=null){
                 for(TileObject object:objectsAt(hoveredGround)){
                     if(object==null||namedObjects.contains(object))continue;
-                    Shape shape=objectShape(object);
+                    Shape shape=ModelSilhouette.object(client,object);
                     if(shape==null||!shape.contains(mouse.getX(),mouse.getY()))continue;
                     WorldPoint actual=hoveredGround.getWorldLocation();
                     WorldPoint saved=canonical(view,hoveredGround.getLocalLocation(),actual);
@@ -112,13 +112,17 @@ public final class WorldMarkerAnchor {
                     String name=plain(def==null?null:def.getName(),"Object "+object.getId());
                     WorldMarkerAnchor anchor=new WorldMarkerAnchor(Kind.OBJECT,object.getId(),saved,view.isInstance());
                     String key=anchor.kind+":"+anchor.id+":"+actual;
-                    if(anchor.valid()&&seen.add(key))result.add(new Selection(anchor,name,name,null,actual));
+                    if(anchor.valid()&&seen.add(key))result.add(new Selection(anchor,name,coloredTarget(null,name,"00ffff"),null,object,actual));
                 }
             }
         }
         return result;
     }
 
+    private static String coloredTarget(String raw,String name,String color){
+        if(raw!=null&&!raw.trim().isEmpty()&&raw.contains("<col="))return raw;
+        return "<col="+color+">"+name;
+    }
     private static String plain(String s,String fallback){
         if(s==null)return fallback;
         String clean=s.replaceAll("<[^>]*>","").trim();
@@ -161,38 +165,13 @@ public final class WorldMarkerAnchor {
         return null;
     }
 
-    private static Shape combine(Shape a,Shape b){
-        if(a==null)return b;if(b==null)return a;
-        Area area=new Area(a);area.add(new Area(b));return area;
-    }
-    private static Shape objectShape(TileObject object){
-        Shape shape=null;
-        if(object instanceof GameObject)shape=((GameObject)object).getConvexHull();
-        else if(object instanceof WallObject){
-            WallObject wall=(WallObject)object;shape=combine(wall.getConvexHull(),wall.getConvexHull2());
-        }else if(object instanceof DecorativeObject){
-            DecorativeObject decor=(DecorativeObject)object;shape=combine(decor.getConvexHull(),decor.getConvexHull2());
-        }else if(object instanceof GroundObject)shape=((GroundObject)object).getConvexHull();
-        if(shape==null)shape=object.getClickbox();
-        return shape!=null?shape:object.getCanvasTilePoly();
-    }
-
     /** One tracker per marker: retain the exact live NPC, not just its type or reusable index. */
     static final class Tracker {
         private NPC npc;
         private WorldPoint preferred;
         void seed(Selection selection){npc=selection.npc;preferred=selection.actual;}
 
-        Shape shape(Client client,WorldMarkerAnchor anchor){
-            if(client==null||anchor==null||!anchor.valid()||client.getGameState()!=GameState.LOGGED_IN)return null;
-            WorldView view=client.getTopLevelWorldView();
-            if(view==null||view.getScene()==null||view.isInstance()!=anchor.instanced)return null;
-            if(anchor.kind==Kind.NPC&&npc!=null&&view.npcs()!=null&&view.npcs().byIndex(npc.getIndex())==npc){
-                WorldPoint location=npc.getWorldLocation();
-                if(location==null||location.getPlane()!=view.getPlane())return null;
-                Shape hull=npc.getConvexHull();return hull!=null?hull:npc.getCanvasTilePoly();
-            }
-            npc=null;
+        private List<WorldPoint> locations(Client client,WorldView view,WorldMarkerAnchor anchor){
             List<WorldPoint> locations=new ArrayList<>(anchor.instanced?WorldPoint.toLocalInstance(view,anchor.point()):Collections.singleton(anchor.point()));
             locations.removeIf(p->p.getPlane()!=view.getPlane());
             WorldPoint reference=preferred;
@@ -200,21 +179,52 @@ public final class WorldMarkerAnchor {
             final WorldPoint near=reference;
             locations.sort(Comparator.comparingInt((WorldPoint p)->near==null?0:p.distanceTo2D(near))
                 .thenComparingInt(WorldPoint::getX).thenComparingInt(WorldPoint::getY));
-            if(anchor.kind==Kind.NPC){
-                if(view.npcs()==null)return null;
-                int best=9;
-                // After a scene reload, reacquire only a nearby NPC of the same definition.
-                for(NPC candidate:view.npcs()){
-                    if(candidate==null||candidate.getId()!=anchor.id||candidate.getWorldLocation()==null)continue;
-                    for(WorldPoint location:locations){
-                        int distance=candidate.getWorldLocation().distanceTo(location);
-                        if(distance<best){best=distance;npc=candidate;preferred=location;}
-                    }
+            return locations;
+        }
+
+        private NPC resolveNpc(Client client,WorldView view,WorldMarkerAnchor anchor){
+            if(view.npcs()==null)return null;
+            if(npc!=null&&view.npcs().byIndex(npc.getIndex())==npc)return npc;
+            npc=null;
+            int best=9;
+            List<WorldPoint> locations=locations(client,view,anchor);
+            for(NPC candidate:view.npcs()){
+                if(candidate==null||candidate.getId()!=anchor.id||candidate.getWorldLocation()==null)continue;
+                for(WorldPoint location:locations){
+                    int distance=candidate.getWorldLocation().distanceTo(location);
+                    if(distance<best){best=distance;npc=candidate;preferred=location;}
                 }
-                if(npc==null)return null;
-                Shape hull=npc.getConvexHull();return hull!=null?hull:npc.getCanvasTilePoly();
             }
-            for(WorldPoint location:locations){
+            return npc;
+        }
+
+        /** Resolve the live target; NPCs can move and multi-tile objects can be clicked from different tiles. */
+        boolean matchesSelection(Client client,WorldMarkerAnchor anchor,Selection selection){
+            if(anchor==null||selection==null||anchor.kind!=selection.anchor.kind||anchor.instanced!=selection.anchor.instanced)return false;
+            WorldView view=client.getTopLevelWorldView();
+            if(view==null||view.getScene()==null||view.isInstance()!=anchor.instanced)return false;
+            if(anchor.kind==Kind.NPC)return selection.npc!=null&&resolveNpc(client,view,anchor)==selection.npc;
+            if(anchor.id!=selection.anchor.id)return false;
+            for(WorldPoint location:locations(client,view,anchor)){
+                if(anchor.kind==Kind.TILE){if(location.equals(selection.actual))return true;}
+                else if(selection.object!=null&&findObject(client,tileAt(view,location),anchor.id,false)==selection.object)return true;
+                if(location.equals(selection.actual))return true;
+                // Do not match another copy of an instanced target after finding the preferred live target.
+                if(tileAt(view,location)!=null)break;
+            }
+            return false;
+        }
+
+        Shape shape(Client client,WorldMarkerAnchor anchor){
+            if(client==null||anchor==null||!anchor.valid()||client.getGameState()!=GameState.LOGGED_IN)return null;
+            WorldView view=client.getTopLevelWorldView();
+            if(view==null||view.getScene()==null||view.isInstance()!=anchor.instanced)return null;
+            if(anchor.kind==Kind.NPC){
+                NPC actor=resolveNpc(client,view,anchor);
+                if(actor==null||actor.getWorldLocation()==null||actor.getWorldLocation().getPlane()!=view.getPlane())return null;
+                return ModelSilhouette.actor(client,actor);
+            }
+            for(WorldPoint location:locations(client,view,anchor)){
                 Tile tile=tileAt(view,location);
                 if(tile==null)continue;
                 Shape shape;
@@ -224,9 +234,8 @@ public final class WorldMarkerAnchor {
                 }else{
                     TileObject object=findObject(client,tile,anchor.id,false);
                     if(object==null)continue;
-                    shape=objectShape(object);
+                    shape=ModelSilhouette.object(client,object);
                 }
-                // Once a real target is found, do not jump to a duplicate instance chunk just because it is off-screen.
                 preferred=location;
                 return shape;
             }

@@ -50,6 +50,7 @@ public class ScreenMarkerOverlay extends Overlay
     private volatile Shape renderedWorldShape;
     private volatile Rectangle renderedBounds = new Rectangle();
     void seedWorldMarker(WorldMarkerAnchor.Selection selection){worldTracker.seed(selection);}
+    boolean matchesWorldSelection(WorldMarkerAnchor.Selection selection){return worldTracker.matchesSelection(client,marker.getWorldAnchor(),selection);}
     boolean containsPoint(int x,int y){
         Shape shape=renderedWorldShape;
         return marker.getWorldAnchor()!=null?shape!=null&&shape.contains(x,y):renderedBounds.contains(x,y);
@@ -140,8 +141,9 @@ public class ScreenMarkerOverlay extends Overlay
 	}
     private Dimension renderWorld(Graphics2D graphics){
         renderedWorldShape=null;renderedBounds=new Rectangle();
+        if(!marker.isRendered())return null;
         Shape shape=worldTracker.shape(client,marker.getWorldAnchor());
-        if(shape==null||!marker.isRendered())return null;
+        if(shape==null)return null;
         Rectangle viewport=new Rectangle(client.getViewportXOffset(),client.getViewportYOffset(),client.getViewportWidth(),client.getViewportHeight());
         Area hit=new Area(shape);
         if(!viewport.isEmpty())hit.intersect(new Area(viewport));
@@ -153,8 +155,14 @@ public class ScreenMarkerOverlay extends Overlay
             if(!viewport.isEmpty())copy.clip(viewport);
             copy.setColor(marker.getRuntimeFill());copy.fill(shape);
             if(marker.getBorderThickness()>0){
-                copy.setStroke(new BasicStroke(marker.getBorderThickness(),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-                copy.setColor(marker.getRuntimeColor());copy.draw(shape);
+                Graphics2D stroke=(Graphics2D)copy.create();
+                try{
+                    boolean tile=marker.getWorldAnchor().getKind()==WorldMarkerAnchor.Kind.TILE;
+                    // Keep the model outline inside the same silhouette used for clicks.
+                    if(!tile)stroke.clip(shape);
+                    stroke.setStroke(new BasicStroke(marker.getBorderThickness()*(tile?1f:2f),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                    stroke.setColor(marker.getRuntimeColor());stroke.draw(shape);
+                }finally{stroke.dispose();}
             }
             if(marker.isLabelled()){
                 copy.setColor(marker.getRuntimeColor());copy.drawString(marker.getName(),bounds.x,bounds.y);
