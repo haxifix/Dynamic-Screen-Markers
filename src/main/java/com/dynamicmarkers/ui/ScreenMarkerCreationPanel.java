@@ -54,6 +54,7 @@ public class ScreenMarkerCreationPanel extends JPanel
 	private boolean lockedConfirm = true;
     private boolean attachmentMode;
     private final JPanel options=new JPanel(new GridLayout(2,1));
+    private final JLabel attachmentHint=new JLabel("Shift-click to follow slot");
     private final JCheckBox followWidget = new JCheckBox("Follow selected widget");
     public boolean isFollowWidget(){return followWidget.isSelected();}
 
@@ -141,12 +142,22 @@ public class ScreenMarkerCreationPanel extends JPanel
         JLabel itemHint=new JLabel("Right-click inventory item to follow");
         itemHint.setFont(FontManager.getRunescapeSmallFont());
         itemHint.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-        options.add(itemHint);add(options,BorderLayout.SOUTH);
+        options.add(itemHint);
+        attachmentHint.setFont(FontManager.getRunescapeSmallFont());
+        attachmentHint.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+        attachmentHint.setToolTipText("Click or right-click an inventory item to track it. Shift-left-click tracks the widget slot instead.");
+        attachmentHint.setVisible(false);
+        JPanel hints=new JPanel(new BorderLayout());
+        hints.setOpaque(false);
+        hints.add(options,BorderLayout.NORTH);
+        hints.add(attachmentHint,BorderLayout.SOUTH);
+        add(hints,BorderLayout.SOUTH);
 	}
 
     public void setAttachmentMode(boolean attaching){
         attachmentMode=attaching;
         options.setVisible(!attaching);
+        attachmentHint.setVisible(attaching);
         lockConfirm();
     }
 
@@ -155,7 +166,7 @@ public class ScreenMarkerCreationPanel extends JPanel
 	{
 		this.confirmLabel.setIcon(CONFIRM_ICON);
 		this.lockedConfirm = false;
-		instructionsLabel.setText(attachmentMode?"Confirm attachment.":followingItem?"Item selected. Confirm.":"Confirm or cancel to finish.");
+		instructionsLabel.setText(followingItem?"Item selected. Confirm.":attachmentMode?"Confirm attachment.":"Confirm or cancel to finish.");
 	}
 
 	/* Locks the confirm button */
@@ -163,6 +174,6 @@ public class ScreenMarkerCreationPanel extends JPanel
 	{
 		this.confirmLabel.setIcon(CONFIRM_LOCKED_ICON);
 		this.lockedConfirm = true;
-		instructionsLabel.setText(attachmentMode?"Click a widget in-game":"Drag in-game to draw");
+		instructionsLabel.setText(attachmentMode?"Click widget or item":"Drag in-game to draw");
 	}
 }

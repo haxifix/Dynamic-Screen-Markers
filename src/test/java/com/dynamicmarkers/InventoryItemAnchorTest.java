@@ -132,4 +132,115 @@ public class InventoryItemAnchorTest {
         MouseEvent outside=new MouseEvent(new JPanel(),MouseEvent.MOUSE_PRESSED,3,0,1,1,1,false,MouseEvent.BUTTON3);
         listener.mousePressed(outside);assertFalse(plugin.isCreatingScreenMarker());
     }
+    private DynamicMarkersPlugin attachmentPlugin() throws Exception {
+        DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){
+            @Override public void updateConfig(){}
+        };
+        Constructor<ScreenMarkerCreationOverlay> ctor=ScreenMarkerCreationOverlay.class.getDeclaredConstructor(DynamicMarkersPlugin.class);
+        ctor.setAccessible(true);
+        Field f=DynamicMarkersPlugin.class.getDeclaredField("overlay");f.setAccessible(true);f.set(plugin,ctor.newInstance(plugin));
+        return plugin;
+    }
+    private ScreenMarkerOverlay fixedMarker(DynamicMarkersPlugin plugin,Inventory inv){
+        ScreenMarker m=new ScreenMarker(777,"Existing",3,Color.CYAN,new Color(0,true),true,true);
+        m.getRules().add(new TriggerEngine.Rule());
+        ScreenMarkerOverlay o=new ScreenMarkerOverlay(m,inv.client);
+        o.setPreferredLocation(new Point(12,22));o.setPreferredSize(new Dimension(44,55));
+        plugin.getScreenMarkers().add(o);
+        return o;
+    }
+    private void selectInventory(DynamicMarkersPlugin plugin,Inventory inv,int slot){
+        plugin.setInventorySelections(InventoryItemAnchor.visibleSelections(inv.client));
+        plugin.setSelectedWidgetBounds(Inventory.bounds(slot));
+        plugin.setSelectedWidgetId(InterfaceID.Inventory.ITEMS);
+        plugin.setSelectedWidgetChild(slot);
+    }
+    private MouseEvent press(int button,int modifiers,Point p){
+        return new MouseEvent(new JPanel(),MouseEvent.MOUSE_PRESSED,1,modifiers,p.x,p.y,1,false,button);
+    }
+
+    @Test public void leftAttachTracksSelectedItemNotSlotEvenWithDuplicateItems() throws Exception {
+        DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
+        inv.set(0,ITEM);inv.set(2,ITEM);inv.set(5,OTHER);
+        ScreenMarkerOverlay o=fixedMarker(plugin,inv);ScreenMarker marker=o.getMarker();
+        TriggerEngine.Rule rule=marker.getRules().get(0);
+        assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,2);
+        MouseEvent click=press(MouseEvent.BUTTON1,0,inv.center(2));
+        new ScreenMarkerMouseListener(plugin).mousePressed(click);
+        assertTrue(click.isConsumed());assertFalse(marker.isAnchored()); // confirmation required
+        plugin.finishCreation(false);
+        assertEquals(1,plugin.getScreenMarkers().size());assertSame(o,plugin.getScreenMarkers().get(0));
+        assertSame(rule,marker.getRules().get(0));assertEquals(777,marker.getId());assertTrue(marker.isLabelled());
+        assertEquals(Integer.valueOf(ITEM),marker.getAnchorItemId());assertEquals(Integer.valueOf(2),marker.getAnchorItemSlot());
+        assertNull(marker.getAnchorWidget());assertEquals(-1,marker.getAnchorChild());assertTrue(marker.hasValidItemAnchor());
+        assertFalse(o.isMovable());assertFalse(o.isResizable());
+        assertEquals(12,marker.getFallbackX());assertEquals(22,marker.getFallbackY());
+        assertEquals(44,marker.getFallbackWidth());assertEquals(55,marker.getFallbackHeight());
+        Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try{
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
+            inv.set(2,OTHER);inv.set(5,ITEM);
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(5),o.getRenderedBounds());
+            inv.hidden=true;assertNull(o.render(g));inv.hidden=false;
+            inv.set(5,-1);inv.set(10,ITEM);
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(10),o.getRenderedBounds());
+            assertEquals(Integer.valueOf(2),marker.getAnchorItemSlot()); // saved selection, not runtime slot
+        }finally{g.dispose();}
+        Gson gson=new com.google.gson.GsonBuilder()
+            .registerTypeAdapter(Color.class,(com.google.gson.JsonSerializer<Color>)(c,t,ctx)->new com.google.gson.JsonPrimitive(c.getRGB()))
+            .registerTypeAdapter(Color.class,(com.google.gson.JsonDeserializer<Color>)(j,t,ctx)->new Color(j.getAsInt(),true)).create();
+        ScreenMarker restored=gson.fromJson(gson.toJson(marker),ScreenMarker.class);
+        assertEquals(Integer.valueOf(ITEM),restored.getAnchorItemId());
+        assertEquals(Integer.valueOf(2),restored.getAnchorItemSlot());assertTrue(restored.hasValidItemAnchor());
+    }
+
+    @Test public void rightAttachUsesItemTrackingAndOutsideRightClickCancels() throws Exception {
+        DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
+        inv.set(4,ITEM);ScreenMarkerOverlay o=fixedMarker(plugin,inv);
+        ScreenMarkerMouseListener listener=new ScreenMarkerMouseListener(plugin);
+        assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,4);
+        MouseEvent click=press(MouseEvent.BUTTON3,0,inv.center(4));listener.mousePressed(click);
+        assertTrue(click.isConsumed());assertTrue(plugin.isAttachingWidget());assertFalse(o.getMarker().isAnchored());
+        listener.mousePressed(press(MouseEvent.BUTTON3,0,new Point(1,1)));
+        assertFalse(plugin.isCreatingScreenMarker());assertFalse(o.getMarker().isAnchored());
+        assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,4);
+        listener.mousePressed(press(MouseEvent.BUTTON3,0,inv.center(4)));plugin.finishCreation(false);
+        assertEquals(Integer.valueOf(ITEM),o.getMarker().getAnchorItemId());assertEquals(Integer.valueOf(4),o.getMarker().getAnchorItemSlot());
+    }
+
+    @Test public void shiftAttachPreservesExplicitSlotFollowing() throws Exception {
+        DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
+        inv.set(2,ITEM);ScreenMarkerOverlay o=fixedMarker(plugin,inv);
+        assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,2);
+        ScreenMarkerMouseListener listener=new ScreenMarkerMouseListener(plugin);
+        listener.mousePressed(press(MouseEvent.BUTTON1,0,inv.center(2)));
+        listener.mousePressed(press(MouseEvent.BUTTON1,MouseEvent.SHIFT_DOWN_MASK,inv.center(2)));
+        plugin.finishCreation(false);
+        assertNull(o.getMarker().getAnchorItemId());
+        assertEquals(Integer.valueOf(InterfaceID.Inventory.ITEMS),o.getMarker().getAnchorWidget());
+        assertEquals(2,o.getMarker().getAnchorChild());
+        Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try{
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
+            inv.set(2,-1);inv.set(5,ITEM);
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
+        }finally{g.dispose();}
+    }
+
+    @Test public void reattachingSameItemTypeReseedsTrackerToNewSelectedCopy() throws Exception {
+        DynamicMarkersPlugin plugin=attachmentPlugin();Inventory inv=new Inventory();
+        inv.set(2,ITEM);inv.set(7,ITEM);ScreenMarkerOverlay o=fixedMarker(plugin,inv);
+        assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,2);
+        assertTrue(plugin.pickItemForAttachment(inv.center(2)));plugin.finishCreation(false);
+        Graphics2D g=new BufferedImage(400,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try{
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(2),o.getRenderedBounds());
+            // Simulate detach without requiring the RuneLite OverlayManager.
+            o.getMarker().setAnchorItemId(null);o.getMarker().setAnchorItemSlot(null);o.enableManualPlacement();
+            assertTrue(plugin.beginWidgetAttachment(o));selectInventory(plugin,inv,7);
+            assertTrue(plugin.pickItemForAttachment(inv.center(7)));plugin.finishCreation(false);
+            assertNotNull(o.render(g));assertEquals(Inventory.bounds(7),o.getRenderedBounds());
+        }finally{g.dispose();}
+    }
+
 }

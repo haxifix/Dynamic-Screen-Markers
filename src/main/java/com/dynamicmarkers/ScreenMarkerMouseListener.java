@@ -59,8 +59,14 @@ class ScreenMarkerMouseListener extends MouseAdapter
 		}
 
         if(plugin.isAttachingWidget()){
-            if(SwingUtilities.isLeftMouseButton(event))plugin.pickWidgetForAttachment(event.getPoint());
-            else if(SwingUtilities.isRightMouseButton(event))plugin.finishCreation(true);
+            if(SwingUtilities.isLeftMouseButton(event)){
+                // Clicking an occupied inventory slot follows the item; Shift preserves slot anchoring.
+                if(event.isShiftDown()||!plugin.pickItemForAttachment(event.getPoint()))
+                    plugin.pickWidgetForAttachment(event.getPoint());
+            } else if(SwingUtilities.isRightMouseButton(event)){
+                if(plugin.pickItemForAttachment(event.getPoint()))plugin.completeSelection();
+                else plugin.finishCreation(true);
+            }
             event.consume();
             return event;
         }

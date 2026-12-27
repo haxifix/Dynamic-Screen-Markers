@@ -43,11 +43,20 @@ public class ScreenMarkerOverlay extends Overlay
 	private final ScreenMarker marker;
 	private final ScreenMarkerRenderable screenMarkerRenderable;
     private final Client client;
-    private final InventoryItemAnchor.Tracker itemTracker;
+    private volatile InventoryItemAnchor.Tracker itemTracker;
     private volatile Rectangle renderedBounds = new Rectangle();
     public Rectangle getRenderedBounds(){return new Rectangle(renderedBounds);}
     void enableManualPlacement(){setMovable(true);setResizable(true);}
     void disableManualPlacement(){setMovable(false);setResizable(false);}
+
+    /** An existing overlay needs a fresh tracker, seeded with the chosen copy's slot. */
+    void followInventoryItem(int itemId,int slot){
+        itemTracker=new InventoryItemAnchor.Tracker(slot);
+        marker.setAnchorWidget(null);
+        marker.setAnchorChild(-1);
+        marker.setAnchorItemSlot(slot);
+        marker.setAnchorItemId(itemId);
+    }
 
 	ScreenMarkerOverlay(@NonNull ScreenMarker marker, Client client)
 	{

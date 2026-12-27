@@ -61,12 +61,16 @@ The old config is retained as a backup. V2 uses separate overlay names and setti
   placement. Imported markers preserve their native origin/placement; they
   do not gain a new live-widget ID, because the original does not store one.
 - To attach an existing fixed marker, expand its trigger panel, then click
-  **Attach** next to **Follow widget**. Hover over a widget, left-click its
-  highlighted bounds, and confirm the attachment in the picker beneath that
-  marker. Cancel or right-click to leave the existing marker unchanged.
-  The marker keeps its name, styling, visibility, group and trigger/effect
-  rules. Once attached, the row reads **Following widget**, with **Detach**
-  available to return to the previous fixed placement.
+  **Attach** next to **Follow widget**. Click an ordinary widget to follow its
+  bounds, or left- or right-click an occupied inventory slot to follow the
+  item itself using the same tracker as right-click creation. Shift-left-click
+  an inventory widget to follow the slot instead. Confirm in the picker
+  beneath that marker; cancel or right-click outside an occupied inventory
+  slot to leave the existing marker unchanged. The marker keeps its name,
+  styling, visibility, group and trigger/effect rules. The row reads
+  **Following widget** or **Following item**, with **Detach** available to
+  return to the previous fixed placement. For an inventory marker previously
+  attached as a widget in v0.6.1, detach and reattach to select the item ID.
 - During marker creation, **right-click an occupied slot in the normal inventory**
   to select that item instead of the slot; then confirm as usual. The
   Follow selected widget checkbox is not required for item following. Left
@@ -240,10 +244,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 68 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 72 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, explicit slot tracking, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection and inventory item-follow behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher

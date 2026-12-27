@@ -81,7 +81,7 @@ final class TriggerTreePanel extends JPanel {
         } else {
             JPanel anchor=row();
             anchor.add(new JLabel("Follow widget"));
-            JButton attach=button("Attach","Select a widget for this marker to follow",()->parent.beginAttachment(marker));
+            JButton attach=button("Attach","Select a widget or inventory item for this marker to follow",()->parent.beginAttachment(marker));
             attach.setEnabled(!plugin.isCreatingScreenMarker());
             anchor.add(attach);
             addLine(this,anchor);
