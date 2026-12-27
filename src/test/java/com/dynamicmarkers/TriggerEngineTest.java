@@ -40,8 +40,7 @@ public class TriggerEngineTest {
         r.effects.add(effect(TriggerEngine.EffectType.HIDE,99));
         assertTrue(new EffectSequencer().start(Collections.singletonList(r),this::find));
         assertFalse(b.isRuntimeVisible());assertEquals(Color.RED,a.getRuntimeColor());assertEquals(Color.GREEN,a.getColor());
-        r.effects.clear();r.effects.add(effect(TriggerEngine.EffectType.RESET,1));
-        new EffectSequencer().start(Collections.singletonList(r),this::find);assertEquals(Color.GREEN,a.getRuntimeColor());
+        a.resetRuntime();assertEquals(Color.GREEN,a.getRuntimeColor());
     }
     @Test public void ordinaryOverlayUsesItsOwnIdAndBounds(){
         ScreenMarkerOverlay o=new ScreenMarkerOverlay(a,null);

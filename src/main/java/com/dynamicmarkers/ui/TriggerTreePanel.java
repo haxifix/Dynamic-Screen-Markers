@@ -97,12 +97,21 @@ final class TriggerTreePanel extends JPanel {
         JCheckBox enabled=new JCheckBox();enabled.setOpaque(false);enabled.setSelected(rule.enabled);
         enabled.setToolTipText("Enable/disable trigger");enabled.addActionListener(e->{rule.enabled=enabled.isSelected();if(!rule.enabled)plugin.cancelRule(rule);save();});
         title.add(enabled,BorderLayout.WEST);
-        JComboBox<TriggerEngine.Trigger> types=new JComboBox<>(TriggerEngine.Trigger.values());
-        types.setSelectedItem(rule.trigger);types.setToolTipText("Trigger");
-        types.addActionListener(e->{rule.trigger=(TriggerEngine.Trigger)types.getSelectedItem();saveRebuild();});
+        boolean hasTab=plugin.canUseTabTriggers(marker.getMarker());
+        boolean paused=rule.trigger.isTabTrigger()&&!hasTab;
+        JComboBox<TriggerEngine.Trigger> types=new JComboBox<>(TriggerEngine.Trigger.options(hasTab));
+        types.setSelectedItem(paused?null:rule.trigger);types.setToolTipText("Trigger");
+        types.addActionListener(e->{
+            TriggerEngine.Trigger selected=(TriggerEngine.Trigger)types.getSelectedItem();
+            if(selected!=null){plugin.cancelRule(rule);rule.trigger=selected;saveRebuild();}
+        });
         title.add(types,BorderLayout.CENTER);
         title.add(button("×","Remove trigger and effects",()->{plugin.cancelRule(rule);rules().remove(rule);saveRebuild();}),BorderLayout.EAST);
         addLine(node,title);
+        if(paused){
+            JLabel notice=new JLabel(rule.trigger+" — paused");notice.setToolTipText("Assign a tab-specific group to reactivate this trigger.");
+            addLine(node,notice);
+        }
         if(rule.trigger==TriggerEngine.Trigger.XP){
             String[] skills=new String[Skill.values().length+1];skills[0]="ANY";
             for(int i=0;i<Skill.values().length;i++)skills[i+1]=Skill.values()[i].name();
@@ -122,7 +131,8 @@ final class TriggerTreePanel extends JPanel {
             TriggerEngine.Effect effect=new TriggerEngine.Effect();effect.target=marker.getMarker().getId();
             rule.effects.add(effect);saveRebuild();
         }));
-        actions.add(button("Test","Run this trigger's saved effects",()->plugin.testRule(rule)));
+        JButton test=button("Test","Run this trigger's saved effects",()->plugin.testRule(rule));
+        test.setEnabled(!paused);actions.add(test);
         addLine(children,actions);
         addLine(node,children);return node;
     }

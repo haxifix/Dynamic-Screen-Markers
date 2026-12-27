@@ -78,7 +78,7 @@ public class EffectSequencerTest {
         BufferedImage image=new BufferedImage(30,30,BufferedImage.TYPE_INT_ARGB);Graphics2D g=image.createGraphics();
         try{overlay.render(g);}finally{g.dispose();}
         assertEquals(0x80ff9900,image.getRGB(12,12));
-        start(rule(effect(TriggerEngine.EffectType.RESET,1)));assertEquals(a.getFill(),a.getRuntimeFill());
+        a.resetRuntime();assertEquals(a.getFill(),a.getRuntimeFill());
         start(rule(fill));a.setFill(Color.BLUE);assertEquals(Color.BLUE,a.getRuntimeFill());
     }
     @Test public void ruleJsonRoundTripPreservesWaitAndFillParameters(){

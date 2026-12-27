@@ -89,7 +89,7 @@ current RuneLite profile. Your existing markers open unchanged as an
 
 - Click **+ Group** to name and create a group. Its header contains a collapse
   button, group name, compact rename (pencil) and delete icons, a marker add
-  button, a manual enable checkbox, and an Active/Waiting/Disabled status.
+  button, a manual enable checkbox, and a Tab open/Tab closed/Disabled status (Always enabled for Always).
 - Open the group and choose **Enable when**. Available conditions are Always,
   Inventory, Equipment, Prayer, Magic, Combat, and Bank open.
   The plugin checks the selected side panel and actual widget visibility on
@@ -115,7 +115,7 @@ current RuneLite profile. Your existing markers open unchanged as an
   its group reactivates. Already-started effect sequences continue independently;
   their changes are visible when the group is active again. The explicit Test
   button remains usable for configuring and testing a rule, including when the
-  group is inactive.
+  group is inactive, except for paused tab rules with no tab-specific group.
 - Rename or delete groups using the icons next to the group name. Deleting a group moves its
   markers to Ungrouped, without deleting markers, rules, or effects.
 - Groups, conditions, and membership are saved per RuneLite profile. Old
@@ -132,9 +132,25 @@ return to Inventory and the group's previously visible markers reappear.
 Every marker card has a small disclosure chevron immediately left of the
 original show/hide icon. Click it to expand or collapse the per-marker tree.
 
-- **+ Trigger** adds a trigger node. Its dropdown chooses On click, XP drop/gain
-  or On login. Checkbox enables/disables it. XP allows a skill filter and a
-  minimum XP increase. Changes save immediately.
+- **+ Trigger** adds a trigger node. All markers can select On click or XP
+  drop/gain. Markers in a tab-specific group can also select Tab open and
+  Tab closed; the group condition determines which tab (including Bank).
+  Ungrouped markers and Always groups do not offer those trigger options.
+  Checkbox enables/disables the rule. XP allows a skill filter and a minimum
+  XP increase. Changes save immediately.
+- Tab triggers run once per observed change in the visible tab, even if the
+  owning marker is individually hidden. Closing rules run before opening
+  rules for the incoming context, including when the bank opens/closes.
+  Disabled groups and disabled rules do not fire. The initial observed
+  context after startup, login, loading or preset/profile switching establishes
+  a baseline; it does not fire a synthetic event. Logging out does not count
+  as closing a tab. Rules automatically follow a new group condition.
+  Existing tab rules are paused (not deleted) when the marker is moved to
+  Ungrouped or Always, and resume on a later genuine transition when moved
+  back to a tab-specific group.
+- On login and Reset marker are retired; those rules/effects are stripped
+  from loaded legacy markers and presets, while other rules and effects are
+  retained. The global Reset button is unchanged.
 - **+ Effect** below that trigger adds an indented child with an effect dropdown,
   a target-marker dropdown when needed, an optional color picker, and
   up/down/delete controls. Effects run in displayed order. Each trigger owns
@@ -151,7 +167,8 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
   changing profiles, logging out/hopping or disabling the plugin cancels
   unfinished sequences. Edits to effects apply to subsequent activations.
   The Test button obeys waits too; waits advance only on logged-in ticks.
-- **Test** runs the selected rule's effects (even if the trigger is disabled).
+- **Test** runs the selected rule's effects (even if the trigger is disabled),
+  except paused tab rules without a tab-specific group.
 - Remove a trigger to remove its children. Deleting a target marker removes
   effects that pointed to it; renaming does not break ID-based references.
 - Multiple triggers per marker are supported. There is no recursive triggering.
@@ -193,10 +210,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 50 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 56 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, and retired-rule migration.
 
 A live RuneLite session, actual profile import and full in-game Alt-drag and
 widget-selection behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher

@@ -246,7 +246,7 @@ public class DynamicMarkersPlugin extends Plugin
         MarkerPresets next=presets.copy();next.select(name);
         switchingPreset=true;generation++;sequencer.clear();
         // Invalidate any queued event from the previous configuration and refresh context on the next tick.
-        currentContext=null;observedContext=null;
+        resetContextTracking();
         try{
             replaceWorkspace(target,groups,overlays);
             updateConfig();persistPresets(next);
@@ -261,6 +261,15 @@ public class DynamicMarkersPlugin extends Plugin
         }
     }
     private volatile GroupCondition currentContext, observedContext;
+    private volatile boolean observedContextKnown;
+    private volatile boolean contextKnown;
+    private void resetContextTracking(){
+        observedContext=null;observedContextKnown=false;currentContext=null;contextKnown=false;
+    }
+    public boolean canUseTabTriggers(ScreenMarker marker){
+        MarkerGroup group=getGroup(marker.getGroupId());
+        return group!=null&&group.getCondition()!=null&&group.getCondition()!=GroupCondition.ALWAYS;
+    }
     public List<MarkerGroup> getMarkerGroups(){return Collections.unmodifiableList(markerGroups);}
     public GroupCondition getCurrentContext(){return currentContext;}
     public MarkerGroup getGroup(Long id){
@@ -309,7 +318,7 @@ public class DynamicMarkersPlugin extends Plugin
 	@Override
 	protected void startUp() throws Exception
 	{
-		active=true; generation++; xpReady=false; profileChanging=false; sequencer.clear(); currentContext=null; observedContext=null;
+		active=true; generation++; xpReady=false; profileChanging=false; sequencer.clear(); resetContextTracking();
 		overlayManager.add(overlay);
 		overlayManager.add(widgetHighlight);
 		loadProfile();
@@ -336,7 +345,7 @@ public class DynamicMarkersPlugin extends Plugin
 	@Override
 	protected void shutDown() throws Exception
 	{
-		active=false; generation++; xpReady=false; sequencer.clear(); currentContext=null; observedContext=null; markerGroups.clear();
+		active=false; generation++; xpReady=false; sequencer.clear(); resetContextTracking(); markerGroups.clear();
         mouseManager.unregisterMouseListener(triggerMouse);
         overlayManager.remove(overlay);
 		overlayManager.remove(widgetHighlight);
@@ -357,7 +366,7 @@ public class DynamicMarkersPlugin extends Plugin
 
     @Subscribe
     public void onProfileChanged(ProfileChanged event) {
-        generation++; profileChanging=true; sequencer.clear(); currentContext=null; observedContext=null;
+        generation++; profileChanging=true; sequencer.clear(); resetContextTracking();
         Runnable reload=()->{
             if(!active)return;
             setMouseListenerEnabled(false);
@@ -487,7 +496,7 @@ public class DynamicMarkersPlugin extends Plugin
     public String getLoadError(){return loadError;}
     static List<ScreenMarker> readMarkers(Gson gson,String json) {
         if(Strings.isNullOrEmpty(json))return new ArrayList<>();
-        List<ScreenMarker> list=gson.fromJson(json,new TypeToken<ArrayList<ScreenMarker>>(){}.getType());
+        List<ScreenMarker> list=gson.fromJson(TriggerEngine.migrateRetiredOptions(gson,json),new TypeToken<ArrayList<ScreenMarker>>(){}.getType());
         if(list==null) return new ArrayList<>();
         list.removeIf(Objects::isNull);
         return list;
@@ -557,10 +566,12 @@ public class DynamicMarkersPlugin extends Plugin
             overlayManager.saveOverlay(o); overlayManager.add(o); screenMarkers.add(o);
         }
         for(MarkerEngine.Marker m:prior.markers)for(MarkerEngine.Rule oldRule:m.rules){
+            if(oldRule.trigger==MarkerEngine.Trigger.LOGIN)continue;
             TriggerEngine.Rule r=new TriggerEngine.Rule();
             r.trigger=TriggerEngine.Trigger.valueOf(oldRule.trigger.name());
             r.enabled=oldRule.enabled;r.skill=oldRule.skill;r.minXp=oldRule.minXp;
             for(MarkerEngine.Effect oldEffect:oldRule.effects){
+                if(oldEffect.type==MarkerEngine.EffectType.RESET)continue;
                 ScreenMarker target=converted.get(oldEffect.target);if(target==null)continue;
                 TriggerEngine.Effect e=new TriggerEngine.Effect();e.target=target.getId();
                 e.type=TriggerEngine.EffectType.valueOf(oldEffect.type.name());e.color=oldEffect.color;r.effects.add(e);
@@ -616,8 +627,9 @@ public class DynamicMarkersPlugin extends Plugin
         return null;
     }
     public void testRule(TriggerEngine.Rule rule) {
-        if(screenMarkers.stream().noneMatch(o->o.getMarker().getRules().stream().anyMatch(r->r==rule)))return;
-        if(sequencer.start(Collections.singletonList(rule),this::find))pluginPanel.refreshIndicators();
+        if(screenMarkers.stream().noneMatch(o->o.getMarker().getRules().stream().anyMatch(r->r==rule)
+            && (!rule.trigger.isTabTrigger()||canUseTabTriggers(o.getMarker()))))return;
+        if(sequencer.start(Collections.singletonList(rule),this::find)&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);}
     public void resetAll() {
@@ -659,20 +671,41 @@ public class DynamicMarkersPlugin extends Plugin
         });
     }
     @Subscribe public void onClientTick(ClientTick e){
-        if(!active||profileChanging||switchingPreset)return;
+        if(!active||profileChanging||switchingPreset||client.getGameState()!=GameState.LOGGED_IN)return;
         GroupCondition next=GroupCondition.read(client);
-        if(observedContext!=next){
-            observedContext=next;
+        if(!observedContextKnown||observedContext!=next){
+            observedContext=next;observedContextKnown=true;
             dispatch(()->applyContext(next));
         }
     }
     // Context updates and trigger evaluation run in order on the Swing event thread.
     void applyContext(GroupCondition next){
-        currentContext=next;refreshGroupGates();
+        GroupCondition previous=currentContext;
+        boolean fireTransitions=contextKnown&&previous!=next;
+        currentContext=next;contextKnown=true;refreshGroupGates();
+        if(!fireTransitions)return;
+        // Close before open; tab-close rules must run even after their group gate closes.
+        List<TriggerEngine.Rule> matched=new ArrayList<>();
+        collectTabRules(previous,TriggerEngine.Trigger.TAB_CLOSED,matched);
+        collectTabRules(next,TriggerEngine.Trigger.TAB_OPEN,matched);
+        if(sequencer.start(matched,this::find)&&pluginPanel!=null)pluginPanel.refreshIndicators();
+    }
+    private void collectTabRules(GroupCondition condition,TriggerEngine.Trigger trigger,List<TriggerEngine.Rule> matched){
+        if(condition==null||condition==GroupCondition.ALWAYS)return;
+        for(ScreenMarkerOverlay overlay:screenMarkers){
+            ScreenMarker marker=overlay.getMarker();
+            MarkerGroup group=getGroup(marker.getGroupId());
+            if(group==null||!group.isEnabled()||group.getCondition()!=condition)continue;
+            for(TriggerEngine.Rule rule:marker.getRules())
+                if(TriggerEngine.matches(rule,trigger,"",0))matched.add(rule);
+        }
+    }
+    void clearObservedContext(){
+        currentContext=null;contextKnown=false;refreshGroupGates();
     }
     @Subscribe public void onGameStateChanged(GameStateChanged e) {
         if(e.getGameState()!=GameState.LOGGED_IN){
-            observedContext=null;dispatch(()->applyContext(null));
+            observedContext=null;observedContextKnown=false;dispatch(this::clearObservedContext);
             xpReady=false;synchronized(xp){xp.clear();}
             // Region loading is not a logout; pending effects still wait for actual ticks.
             if(e.getGameState()!=GameState.LOADING)dispatch(sequencer::clear);
@@ -683,7 +716,6 @@ public class DynamicMarkersPlugin extends Plugin
         dispatch(()->{if(sequencer.onTick(this::find))pluginPanel.refreshIndicators();});
         if(!xpReady){
             synchronized(xp){xp.clear();for(Skill s:Skill.values())xp.put(s,client.getSkillExperience(s));xpReady=true;}
-            fire(TriggerEngine.Trigger.LOGIN,"",0);
         }
     }
     @Subscribe public void onStatChanged(StatChanged e) {

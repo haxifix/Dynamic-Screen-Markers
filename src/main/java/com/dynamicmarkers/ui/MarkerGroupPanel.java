@@ -82,7 +82,7 @@ final class MarkerGroupPanel extends JPanel {
         condition.setMaximumSize(new Dimension(Integer.MAX_VALUE,condition.getPreferredSize().height));
         condition.setMinimumSize(new Dimension(0,condition.getPreferredSize().height));
         condition.addActionListener(e->{
-            group.setCondition((GroupCondition)condition.getSelectedItem());plugin.groupSettingsChanged();refreshStatus();
+            group.setCondition((GroupCondition)condition.getSelectedItem());plugin.groupSettingsChanged();parent.rebuild();
         });
         addLine(body,condition);
         body.add(Box.createVerticalStrut(5));
@@ -103,7 +103,7 @@ final class MarkerGroupPanel extends JPanel {
 
     void refreshStatus(){
         boolean active=plugin.isGroupActive(group);
-        status.setText(!group.isEnabled()?"Disabled":active?"Active":"Waiting for context");
+        status.setText(!group.isEnabled()?"Disabled":group.getCondition()==GroupCondition.ALWAYS?"Always enabled":active?"Tab open":"Tab closed");
         status.setForeground(active?new Color(0x77ce8d):ColorScheme.LIGHT_GRAY_COLOR);
         status.setToolTipText(group.getCondition().toString());
     }

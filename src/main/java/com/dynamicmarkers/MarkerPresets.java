@@ -69,6 +69,7 @@ final class MarkerPresets {
             if(!validName(e.getKey())||e.getValue()==null||e.getValue().groups==null
                 ||e.getValue().markers==null||e.getValue().placement==null)
                 throw new IllegalArgumentException("Invalid saved preset");
+            e.getValue().markers=TriggerEngine.migrateRetiredOptions(gson,e.getValue().markers);
         }
         if(result.active!=null&&!result.presets.containsKey(result.active))result.active=null;
         return result;
