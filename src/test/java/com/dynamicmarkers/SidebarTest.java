@@ -237,4 +237,30 @@ public class SidebarTest {
             plugin.finishCreation(true);panel.setCreation(false);assertTrue(imp.isEnabled());assertTrue(exp.isEnabled());
         });
     }
+
+    @Test public void groupedMarkerSpacerPaintsSameBackgroundAsGroupGap() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
+            MarkerGroup group=plugin.createGroup("Group");
+            plugin.createGroup("Second");
+            for(int i=1;i<=2;i++){
+                ScreenMarker marker=new ScreenMarker(i,"Marker "+i,3,Color.GREEN,new Color(0,true),true,false);
+                marker.setGroupId(group.getId());
+                plugin.getScreenMarkers().add(new ScreenMarkerOverlay(marker,null));
+            }
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);
+            panel.rebuild();panel.setSize(225,900);layout(panel);
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            JComponent inner=(JComponent)all.stream().filter(c->"marker-list-spacer".equals(c.getName())&&c.getHeight()==9).findFirst().get();
+            JComponent outer=(JComponent)all.stream().filter(c->"marker-list-spacer".equals(c.getName())&&c.getHeight()==16).findFirst().get();
+            assertTrue(inner.isOpaque());assertTrue(outer.isOpaque());
+            assertEquals(outer.getBackground(),inner.getBackground());
+            assertEquals(outer.getParent().getBackground(),inner.getBackground());
+            assertEquals(inner.getParent().getWidth(),inner.getWidth());assertTrue(inner.getWidth()>0);
+            assertEquals(9,inner.getHeight());
+            java.awt.image.BufferedImage image=new java.awt.image.BufferedImage(inner.getWidth(),inner.getHeight(),java.awt.image.BufferedImage.TYPE_INT_RGB);
+            Graphics2D g=image.createGraphics();try{inner.paint(g);}finally{g.dispose();}
+            assertEquals(outer.getBackground().getRGB(),image.getRGB(inner.getWidth()/2,4));
+        });
+    }
 }

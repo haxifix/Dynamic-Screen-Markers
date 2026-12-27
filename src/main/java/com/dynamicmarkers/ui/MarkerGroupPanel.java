@@ -89,12 +89,12 @@ final class MarkerGroupPanel extends JPanel {
         int count=0;
         for(ScreenMarkerOverlay o:plugin.getScreenMarkers()){
             if(Objects.equals(o.getMarker().getGroupId(),group.getId())){
-                if(count>0)body.add(Box.createVerticalStrut(9));
+                if(count>0)addLine(body,parent.createVisualSpacer(9));
                 addLine(body,parent.createMarkerCard(o));count++;
             }
         }
         if (plugin.isCreatingScreenMarker() && Objects.equals(plugin.getCreationGroupId(),group.getId())) {
-            if(count>0)body.add(Box.createVerticalStrut(9));
+            if(count>0)addLine(body,parent.createVisualSpacer(9));
             addLine(body,parent.getCreationPanel());
         } else if(count==0){
             JLabel empty=new JLabel("Drop markers here or use +");

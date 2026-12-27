@@ -96,7 +96,7 @@ current RuneLite profile. Your existing markers open unchanged as an
 
 - Click **+ Group** to name and create a group. Its header contains a collapse
   button, group name, compact rename (pencil) and delete icons, a marker add
-  button, a manual enable checkbox, and a Tab open/Tab closed/Disabled status (Always enabled for Always). Groups are separated by 16 px, and marker cards within a group by 9 px.
+  button, a manual enable checkbox, and a Tab open/Tab closed/Disabled status (Always enabled for Always). Groups are separated by 16 px, and marker cards within a group by a solid 9 px rectangle in the same sidebar background color.
 - Open the group and choose **Enable when**. Available conditions are Always,
   Inventory, Equipment, Prayer, Magic, Combat, and Bank open.
   The plugin checks the selected side panel and actual widget visibility on
@@ -216,10 +216,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 59 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 60 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing.
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color.
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection behavior, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher

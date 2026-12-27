@@ -82,6 +82,19 @@ public class DynamicMarkersPluginPanel extends PluginPanel
         MarkerDragDrop.installTarget(p,plugin,overlay.getMarker().getGroupId());
         rows.add(p);return p;
     }
+    /** Solid, fixed-height gap matching the actual marker-list background. */
+    JPanel createVisualSpacer(int height){
+        JPanel spacer=new JPanel();
+        spacer.setName("marker-list-spacer");
+        spacer.setOpaque(true);
+        spacer.setBackground(markerView.getBackground());
+        spacer.setMinimumSize(new Dimension(0,height));
+        spacer.setPreferredSize(new Dimension(0,height));
+        spacer.setMaximumSize(new Dimension(Integer.MAX_VALUE,height));
+        spacer.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        return spacer;
+    }
+
     public void refreshGroupIndicators(){for(MarkerGroupPanel p:groupRows)p.refreshStatus();}
     private final JButton importButton = new JButton("Import");
     private final JButton exportButton = new JButton("Export");
@@ -208,7 +221,7 @@ public class DynamicMarkersPluginPanel extends PluginPanel
         for(MarkerGroup group:plugin.getMarkerGroups()){
             MarkerGroupPanel p=new MarkerGroupPanel(plugin,group,this);groupRows.add(p);
             markerView.add(p,constraints);constraints.gridy++;
-            markerView.add(Box.createRigidArea(new Dimension(0,16)),constraints);constraints.gridy++;
+            markerView.add(createVisualSpacer(16),constraints);constraints.gridy++;
         }
         if (!plugin.getMarkerGroups().isEmpty()) {
             JPanel ungrouped = new JPanel(new BorderLayout());
