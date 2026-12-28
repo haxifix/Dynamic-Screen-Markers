@@ -201,7 +201,7 @@ Every marker card has a small disclosure chevron immediately left of the
 original show/hide icon. Click it to expand or collapse the per-marker tree.
 
 - **+ Trigger** adds a trigger node. All markers can select On click, XP
-  drop/gain, or On player idle. Markers in a tab-specific group can also select Tab open and
+  drop/gain, On player idle, or On player active. Markers in a tab-specific group can also select Tab open and
   Tab closed; the group condition determines which tab (including Bank).
   Ungrouped markers and Always groups do not offer those trigger options.
   Checkbox enables/disables the rule. XP allows a skill filter and a minimum
@@ -216,6 +216,14 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
   threshold or changing configurations clears its counter. The initial
   player observation establishes a baseline; logout and region loading clear
   idle tracking. Mouse or keyboard inactivity alone is not the trigger.
+- **On player active** runs once on the first game tick with observed
+  movement, action animation, or actor interaction after at least one
+  fully idle game tick. It does not require an On player idle rule or wait
+  for that rule's configured threshold. Continuous activity does not
+  retrigger it; another idle interval rearms it. Initial observations,
+  missing player data and session/configuration changes are not treated
+  as activity transitions. Like idle rules, active rules support hidden
+  source markers in enabled, active groups and all ordered effects.
 - Tab triggers run once per observed change in the visible tab, even if the
   owning marker is individually hidden. Closing rules run before opening
   rules for the incoming context, including when the bank opens/closes.
@@ -287,10 +295,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 94 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 97 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, player idle movement/animation/interaction detection, independent and rearming idle timers, group gating, idle trigger editor, waits and portable configuration round trips, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, player idle movement/animation/interaction detection, independent and rearming idle timers, idle-to-active transitions without repeated or synthetic activations, group gating, idle and active trigger editors, waits and portable configuration round trips, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection, inventory/bank item-follow behavior, world-space menu entries and scene highlights, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle wrapper could not download its distribution in this environment; the Gradle launcher

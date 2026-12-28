@@ -14,12 +14,12 @@ import java.util.function.LongFunction;
 public final class TriggerEngine {
     private TriggerEngine() {}
     public enum Trigger {
-        CLICK("On click"), XP("XP drop / gain"), TAB_OPEN("Tab open"), TAB_CLOSED("Tab closed"), PLAYER_IDLE("On player idle");
+        CLICK("On click"), XP("XP drop / gain"), TAB_OPEN("Tab open"), TAB_CLOSED("Tab closed"), PLAYER_IDLE("On player idle"), PLAYER_ACTIVE("On player active");
         private final String label;
         Trigger(String label) { this.label=label; }
         public boolean isTabTrigger(){return this==TAB_OPEN||this==TAB_CLOSED;}
         public static Trigger[] options(boolean hasTab){
-            return hasTab?values():new Trigger[]{CLICK,XP,PLAYER_IDLE};
+            return hasTab?values():new Trigger[]{CLICK,XP,PLAYER_IDLE,PLAYER_ACTIVE};
         }
         @Override public String toString(){return label;}
     }

@@ -77,6 +77,12 @@ public class SidebarTest {
             JSpinner ticks=(JSpinner)all.stream().filter(c->c instanceof JSpinner&&
                 "Fire once after this many consecutive player idle game ticks".equals(((JSpinner)c).getToolTipText())).findFirst().get();
             assertEquals(1,ticks.getValue());ticks.setValue(8);assertEquals(8,rule.getIdleTicks());
+            JComboBox<?> updated=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Trigger".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
+            updated.setSelectedItem(TriggerEngine.Trigger.PLAYER_ACTIVE);
+            assertEquals(TriggerEngine.Trigger.PLAYER_ACTIVE,rule.trigger);
+            all.clear();descendants(panel,all);
+            assertFalse(all.stream().anyMatch(c->c instanceof JSpinner&&
+                "Fire once after this many consecutive player idle game ticks".equals(((JSpinner)c).getToolTipText())));
         });
     }
     @Test public void groupCardsContainMarkersAndCanCollapseWithoutChangingVisibility() throws Exception {
@@ -204,7 +210,7 @@ public class SidebarTest {
             panel.setExpanded(101,true);panel.rebuild();
             List<Component> all=new ArrayList<>();descendants(panel,all);
             JComboBox<?> triggers=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Trigger".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
-            assertEquals(5,triggers.getItemCount());assertEquals(TriggerEngine.Trigger.TAB_OPEN,triggers.getSelectedItem());
+            assertEquals(6,triggers.getItemCount());assertEquals(TriggerEngine.Trigger.TAB_OPEN,triggers.getSelectedItem());
             assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Tab closed".equals(((JLabel)c).getText())));
             plugin.applyContext(GroupCondition.INVENTORY);panel.refreshGroupIndicators();
             assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Tab open".equals(((JLabel)c).getText())));
@@ -212,12 +218,12 @@ public class SidebarTest {
             condition.setSelectedItem(GroupCondition.ALWAYS);
             all.clear();descendants(panel,all);
             triggers=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Trigger".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
-            assertEquals(3,triggers.getItemCount());assertNull(triggers.getSelectedItem());
+            assertEquals(4,triggers.getItemCount());assertNull(triggers.getSelectedItem());
             assertTrue(all.stream().anyMatch(c->c instanceof JLabel&&"Always enabled".equals(((JLabel)c).getText())));
             plugin.moveMarkers(java.util.Collections.singletonList(marker),null);panel.rebuild();
             all.clear();descendants(panel,all);
             triggers=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Trigger".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
-            assertEquals(3,triggers.getItemCount());assertEquals(TriggerEngine.Trigger.CLICK,triggers.getItemAt(0));
+            assertEquals(4,triggers.getItemCount());assertEquals(TriggerEngine.Trigger.CLICK,triggers.getItemAt(0));
             assertEquals(TriggerEngine.Trigger.XP,triggers.getItemAt(1));
             JButton test=(JButton)all.stream().filter(c->c instanceof JButton&&"Test".equals(((JButton)c).getText())).findFirst().get();
             assertFalse(test.isEnabled());assertEquals(TriggerEngine.Trigger.TAB_OPEN,rule.trigger);

@@ -15,6 +15,7 @@ import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import org.junit.Test;
 import static org.junit.Assert.*;
+import static com.dynamicmarkers.PlayerIdleTracker.State.*;
 
 public class PlayerIdleTest {
     private static class Avatar {
@@ -35,20 +36,20 @@ public class PlayerIdleTest {
 
     @Test public void activityBetweenTicksResetsIdleAndMissingPlayerNeverCounts(){
         Avatar a=new Avatar();PlayerIdleTracker tracker=new PlayerIdleTracker();
-        assertFalse(tracker.onGameTick(a.player)); // Establish a baseline.
-        assertTrue(tracker.onGameTick(a.player));
+        assertEquals(UNKNOWN,tracker.onGameTick(a.player)); // Establish a baseline.
+        assertEquals(IDLE,tracker.onGameTick(a.player));
         a.x++;tracker.observe(a.player);
-        assertFalse(tracker.onGameTick(a.player));assertTrue(tracker.onGameTick(a.player));
+        assertEquals(ACTIVE,tracker.onGameTick(a.player));assertEquals(IDLE,tracker.onGameTick(a.player));
         a.animation=123;tracker.observe(a.player);a.animation=-1;
-        assertFalse(tracker.onGameTick(a.player));assertTrue(tracker.onGameTick(a.player));
-        a.pose=819;assertFalse(tracker.onGameTick(a.player));
-        a.pose=808;assertTrue(tracker.onGameTick(a.player));
-        a.interacting=true;assertFalse(tracker.onGameTick(a.player));
-        a.interacting=false;assertTrue(tracker.onGameTick(a.player));
-        a.worldX++;assertFalse(tracker.onGameTick(a.player));
-        assertFalse(tracker.onGameTick(null));assertFalse(tracker.onGameTick(null));
-        assertFalse(tracker.onGameTick(a.player));assertTrue(tracker.onGameTick(a.player));
-        tracker.clear();assertFalse(tracker.onGameTick(a.player));
+        assertEquals(ACTIVE,tracker.onGameTick(a.player));assertEquals(IDLE,tracker.onGameTick(a.player));
+        a.pose=819;assertEquals(ACTIVE,tracker.onGameTick(a.player));
+        a.pose=808;assertEquals(IDLE,tracker.onGameTick(a.player));
+        a.interacting=true;assertEquals(ACTIVE,tracker.onGameTick(a.player));
+        a.interacting=false;assertEquals(IDLE,tracker.onGameTick(a.player));
+        a.worldX++;assertEquals(ACTIVE,tracker.onGameTick(a.player));
+        assertEquals(UNKNOWN,tracker.onGameTick(null));assertEquals(UNKNOWN,tracker.onGameTick(null));
+        assertEquals(UNKNOWN,tracker.onGameTick(a.player));assertEquals(IDLE,tracker.onGameTick(a.player));
+        tracker.clear();assertEquals(UNKNOWN,tracker.onGameTick(a.player));
     }
 
     private final DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
@@ -65,48 +66,102 @@ public class PlayerIdleTest {
         ScreenMarker owner=marker(1,false),a=marker(2,false),b=marker(3,false);
         rule(owner,2,a,TriggerEngine.EffectType.TOGGLE);
         rule(owner,3,b,TriggerEngine.EffectType.TOGGLE);
-        plugin.advanceGameTick(true);assertFalse(a.isRuntimeVisible());assertFalse(b.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertTrue(a.isRuntimeVisible());assertFalse(b.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertTrue(b.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertTrue(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
-        plugin.advanceGameTick(false);
-        plugin.advanceGameTick(true);assertTrue(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertFalse(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertFalse(b.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertFalse(a.isRuntimeVisible());assertFalse(b.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertTrue(a.isRuntimeVisible());assertFalse(b.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertTrue(b.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertTrue(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);
+        plugin.advanceGameTick(IDLE);assertTrue(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertFalse(a.isRuntimeVisible());assertTrue(b.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertFalse(b.isRuntimeVisible());
     }
     @Test public void contextGateDisableAndThresholdEditRestartCounting(){
         ScreenMarker owner=marker(1,false),target=marker(2,false);
         MarkerGroup group=plugin.createGroup("Inventory");group.setCondition(GroupCondition.INVENTORY);
         plugin.moveMarkers(Collections.singletonList(owner),group.getId());
         TriggerEngine.Rule r=rule(owner,2,target,TriggerEngine.EffectType.TOGGLE);
-        plugin.applyContext(GroupCondition.INVENTORY);plugin.advanceGameTick(true);
-        plugin.applyContext(GroupCondition.BANK);plugin.advanceGameTick(true);
-        plugin.applyContext(GroupCondition.INVENTORY);plugin.advanceGameTick(true);assertFalse(target.isRuntimeVisible());
+        plugin.applyContext(GroupCondition.INVENTORY);plugin.advanceGameTick(IDLE);
+        plugin.applyContext(GroupCondition.BANK);plugin.advanceGameTick(IDLE);
+        plugin.applyContext(GroupCondition.INVENTORY);plugin.advanceGameTick(IDLE);assertFalse(target.isRuntimeVisible());
         r.enabled=false;plugin.cancelRule(r);
-        r.enabled=true;plugin.advanceGameTick(true);assertFalse(target.isRuntimeVisible());
+        r.enabled=true;plugin.advanceGameTick(IDLE);assertFalse(target.isRuntimeVisible());
         r.idleTicks=3;plugin.resetIdleRule(r);
-        plugin.advanceGameTick(true);plugin.advanceGameTick(true);assertFalse(target.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertTrue(target.isRuntimeVisible());
-        plugin.advanceGameTick(true);assertTrue(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);plugin.advanceGameTick(IDLE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertTrue(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertTrue(target.isRuntimeVisible());
     }
     @Test public void idleRuleWaitUsesSubsequentTicksAndContinuesOnActivity(){
         ScreenMarker owner=marker(1,true),target=marker(2,false);
         TriggerEngine.Rule r=rule(owner,1,target,TriggerEngine.EffectType.SHOW);
         TriggerEngine.Effect wait=new TriggerEngine.Effect();wait.type=TriggerEngine.EffectType.WAIT;wait.ticks=2;r.effects.add(0,wait);
-        plugin.advanceGameTick(true);assertFalse(target.isRuntimeVisible());
-        plugin.advanceGameTick(false);assertFalse(target.isRuntimeVisible());
-        plugin.advanceGameTick(false);assertTrue(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertTrue(target.isRuntimeVisible());
+    }
+    @Test public void activeRuleFiresOncePerIdleToActiveTransitionEvenBeforeIdleThreshold(){
+        ScreenMarker owner=marker(1,false),target=marker(2,false),idleTarget=marker(3,false);
+        TriggerEngine.Rule active=rule(owner,1,target,TriggerEngine.EffectType.TOGGLE);
+        active.trigger=TriggerEngine.Trigger.PLAYER_ACTIVE;
+        rule(owner,5,idleTarget,TriggerEngine.EffectType.SHOW);
+        plugin.advanceGameTick(UNKNOWN);
+        plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);assertFalse(idleTarget.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertTrue(target.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertTrue(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+    }
+
+    @Test public void unknownPlayerAndReloadBaselineNeverCauseActiveTrigger(){
+        ScreenMarker owner=marker(1,true),target=marker(2,false);
+        rule(owner,1,target,TriggerEngine.EffectType.SHOW).trigger=TriggerEngine.Trigger.PLAYER_ACTIVE;
+        Avatar a=new Avatar();PlayerIdleTracker tracker=new PlayerIdleTracker();
+        plugin.advanceGameTick(tracker.onGameTick(a.player));
+        plugin.advanceGameTick(tracker.onGameTick(a.player)); // Idle.
+        tracker.observe(null); // Player disappeared briefly, then reappeared moving.
+        a.x++;
+        plugin.advanceGameTick(tracker.onGameTick(a.player));assertFalse(target.isRuntimeVisible());
+        a.x++;
+        plugin.advanceGameTick(tracker.onGameTick(a.player));assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(tracker.onGameTick(a.player)); // Idle again.
+        tracker.clear();
+        plugin.advanceGameTick(tracker.onGameTick(a.player));assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(tracker.onGameTick(a.player));
+        a.animation=42;tracker.observe(a.player);a.animation=-1;
+        plugin.advanceGameTick(tracker.onGameTick(a.player));assertTrue(target.isRuntimeVisible());
+    }
+
+    @Test public void activeRuleRespectsGroupAndEnabledStateAndSupportsWait(){
+        ScreenMarker owner=marker(1,false),target=marker(2,false);
+        MarkerGroup group=plugin.createGroup("Inventory");group.setCondition(GroupCondition.INVENTORY);
+        plugin.moveMarkers(Collections.singletonList(owner),group.getId());
+        TriggerEngine.Rule active=rule(owner,1,target,TriggerEngine.EffectType.TOGGLE);
+        active.trigger=TriggerEngine.Trigger.PLAYER_ACTIVE;
+        TriggerEngine.Effect wait=new TriggerEngine.Effect();wait.type=TriggerEngine.EffectType.WAIT;wait.ticks=2;active.effects.add(0,wait);
+        plugin.applyContext(GroupCondition.BANK);
+        plugin.advanceGameTick(IDLE);plugin.advanceGameTick(ACTIVE);
+        plugin.applyContext(GroupCondition.INVENTORY);
+        plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+        active.enabled=false;
+        plugin.advanceGameTick(IDLE);plugin.advanceGameTick(ACTIVE);
+        active.enabled=true;
+        plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(IDLE);plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertFalse(target.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertTrue(target.isRuntimeVisible());
+        plugin.advanceGameTick(ACTIVE);assertTrue(target.isRuntimeVisible());
     }
     @Test public void idleThresholdPersistsThroughPortableConfigurationAndLegacyDefault()throws Exception{
         Gson gson=new GsonBuilder().registerTypeAdapter(Color.class,(JsonSerializer<Color>)(c,t,ctx)->new JsonPrimitive(c.getRGB()))
             .registerTypeAdapter(Color.class,(JsonDeserializer<Color>)(j,t,ctx)->new Color(j.getAsInt(),true)).create();
         ScreenMarker owner=marker(1,true);rule(owner,7,owner,TriggerEngine.EffectType.HIDE);
+        rule(owner,1,owner,TriggerEngine.EffectType.SHOW).trigger=TriggerEngine.Trigger.PLAYER_ACTIVE;
         MarkerPresets.Snapshot snapshot=MarkerPresets.Snapshot.capture(gson,new java.util.ArrayList<>(),plugin.getScreenMarkers(),key->null);
         Path file=Files.createTempFile("idle-markers-",".json");
         try{
             new MarkerConfigurationFile("Idle",snapshot).write(gson,file,true);
             TriggerEngine.Rule restored=MarkerConfigurationFile.read(gson,file).snapshot.markers(gson).get(0).getRules().get(0);
             assertEquals(TriggerEngine.Trigger.PLAYER_IDLE,restored.trigger);assertEquals(7,restored.getIdleTicks());
+            assertEquals(TriggerEngine.Trigger.PLAYER_ACTIVE,MarkerConfigurationFile.read(gson,file).snapshot.markers(gson).get(0).getRules().get(1).trigger);
         }finally{Files.deleteIfExists(file);}
         assertEquals(1,gson.fromJson("{\"trigger\":\"CLICK\"}",TriggerEngine.Rule.class).getIdleTicks());
     }

@@ -829,23 +829,24 @@ public class DynamicMarkersPlugin extends Plugin
     }
     @Subscribe public void onGameTick(GameTick e) {
         if(!active||profileChanging||switchingPreset||client.getGameState()!=GameState.LOGGED_IN)return;
-        boolean idle=idleActivity.onGameTick(client.getLocalPlayer());
-        dispatch(()->advanceGameTick(idle));
+        PlayerIdleTracker.State playerState=idleActivity.onGameTick(client.getLocalPlayer());
+        dispatch(()->advanceGameTick(playerState));
         if(!xpReady){
             synchronized(xp){xp.clear();for(Skill s:Skill.values())xp.put(s,client.getSkillExperience(s));xpReady=true;}
         }
     }
     // Advance pending waits before firing new rules, so an idle-triggered
     // Wait N starts counting on the next game tick, not this one.
-    void advanceGameTick(boolean idle){
+    void advanceGameTick(PlayerIdleTracker.State playerState){
         boolean changed=sequencer.onTick(this::find);
         List<TriggerEngine.Rule> eligible=new ArrayList<>();
         for(ScreenMarkerOverlay overlay:screenMarkers){
             ScreenMarker marker=overlay.getMarker();
             if(marker.isGroupActive())for(TriggerEngine.Rule rule:marker.getRules())
-                if(TriggerEngine.matches(rule,TriggerEngine.Trigger.PLAYER_IDLE,"",0))eligible.add(rule);
+                if(TriggerEngine.matches(rule,TriggerEngine.Trigger.PLAYER_IDLE,"",0)
+                    ||TriggerEngine.matches(rule,TriggerEngine.Trigger.PLAYER_ACTIVE,"",0))eligible.add(rule);
         }
-        changed|=sequencer.start(idleTimers.onTick(idle,eligible),this::find);
+        changed|=sequencer.start(idleTimers.onTick(playerState,eligible),this::find);
         if(changed&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     @Subscribe public void onStatChanged(StatChanged e) {
