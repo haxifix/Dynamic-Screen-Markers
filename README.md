@@ -200,12 +200,22 @@ return to Inventory and the group's previously visible markers reappear.
 Every marker card has a small disclosure chevron immediately left of the
 original show/hide icon. Click it to expand or collapse the per-marker tree.
 
-- **+ Trigger** adds a trigger node. All markers can select On click or XP
-  drop/gain. Markers in a tab-specific group can also select Tab open and
+- **+ Trigger** adds a trigger node. All markers can select On click, XP
+  drop/gain, or On player idle. Markers in a tab-specific group can also select Tab open and
   Tab closed; the group condition determines which tab (including Bank).
   Ungrouped markers and Always groups do not offer those trigger options.
   Checkbox enables/disables the rule. XP allows a skill filter and a minimum
   XP increase. Changes save immediately.
+- **On player idle** has an Idle game ticks field (minimum 1). The
+  rule runs once after the specified number of consecutive stationary,
+  non-animating, non-interacting game ticks. Walking, action animations,
+  interacting with another actor, or a missing player resets the idle period.
+  Client-tick observations catch activity between game ticks; only game ticks
+  advance the timer. Each enabled rule counts independently, including on
+  hidden markers in active groups. Disabling the rule/group, changing the
+  threshold or changing configurations clears its counter. The initial
+  player observation establishes a baseline; logout and region loading clear
+  idle tracking. Mouse or keyboard inactivity alone is not the trigger.
 - Tab triggers run once per observed change in the visible tab, even if the
   owning marker is individually hidden. Closing rules run before opening
   rules for the incoming context, including when the bank opens/closes.
@@ -254,7 +264,7 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
 
 On click rules now run once on the left-button press inside a marker, even if the mouse moves before release. Movement, held-button drags and mouse release do not trigger additional effects. Normal clicks pass through to the game without synthetic input. Alt-click,
 creation clicks and consumed clicks do not run rules. Only the topmost visible
-marker with a matching rendered rectangle receives a click trigger. XP and
+marker with a matching rendered rectangle receives a click trigger. XP, idle and
 tab triggers can activate while their source marker is hidden. XP drops are
 detected as positive StatChanged XP deltas, not the drawn XP drop widget.
 Rule effects alter temporary rendering
@@ -277,10 +287,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 88 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 94 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, player idle movement/animation/interaction detection, independent and rearming idle timers, group gating, idle trigger editor, waits and portable configuration round trips, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection, inventory/bank item-follow behavior, world-space menu entries and scene highlights, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle wrapper could not download its distribution in this environment; the Gradle launcher

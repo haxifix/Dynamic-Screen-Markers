@@ -14,12 +14,12 @@ import java.util.function.LongFunction;
 public final class TriggerEngine {
     private TriggerEngine() {}
     public enum Trigger {
-        CLICK("On click"), XP("XP drop / gain"), TAB_OPEN("Tab open"), TAB_CLOSED("Tab closed");
+        CLICK("On click"), XP("XP drop / gain"), TAB_OPEN("Tab open"), TAB_CLOSED("Tab closed"), PLAYER_IDLE("On player idle");
         private final String label;
         Trigger(String label) { this.label=label; }
         public boolean isTabTrigger(){return this==TAB_OPEN||this==TAB_CLOSED;}
         public static Trigger[] options(boolean hasTab){
-            return hasTab?values():new Trigger[]{CLICK,XP};
+            return hasTab?values():new Trigger[]{CLICK,XP,PLAYER_IDLE};
         }
         @Override public String toString(){return label;}
     }
@@ -37,6 +37,9 @@ public final class TriggerEngine {
         public boolean enabled=true;
         public String skill="ANY";
         public int minXp=1;
+        // Null preserves legacy JSON snapshots and means the default of one tick.
+        public Integer idleTicks;
+        public int getIdleTicks(){return idleTicks==null?1:Math.max(1,idleTicks);}
         public List<Effect> effects=new ArrayList<>();
     }
     public static final class Effect {

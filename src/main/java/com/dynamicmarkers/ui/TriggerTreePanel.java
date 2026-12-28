@@ -146,6 +146,12 @@ final class TriggerTreePanel extends JPanel {
             min.addChangeListener(e->{rule.minXp=(Integer)min.getValue();save();});
             addLine(node,new JLabel("Minimum XP gain"));compact(min);addLine(node,min);
         }
+        if(rule.trigger==TriggerEngine.Trigger.PLAYER_IDLE){
+            JSpinner ticks=new JSpinner(new SpinnerNumberModel(rule.getIdleTicks(),1,Integer.MAX_VALUE,1));
+            ticks.setToolTipText("Fire once after this many consecutive player idle game ticks");
+            ticks.addChangeListener(e->{rule.idleTicks=(Integer)ticks.getValue();plugin.resetIdleRule(rule);save();});
+            addLine(node,new JLabel("Idle game ticks (1 or more)"));compact(ticks);addLine(node,ticks);
+        }
         JPanel children=column();children.setBorder(new CompoundBorder(new MatteBorder(0,1,0,0,ColorScheme.LIGHT_GRAY_COLOR.darker()),new EmptyBorder(2,7,1,0)));
         for(int i=0;i<rule.effects.size();i++){
             addLine(children,effectNode(rule,rule.effects.get(i),i));children.add(Box.createVerticalStrut(5));

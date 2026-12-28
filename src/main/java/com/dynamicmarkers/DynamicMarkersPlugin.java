@@ -224,6 +224,8 @@ public class DynamicMarkersPlugin extends Plugin
     private final Map<Skill,Integer> xp = new java.util.EnumMap<>(Skill.class);
     private volatile boolean active, xpReady, profileChanging;
     private final EffectSequencer sequencer=new EffectSequencer();
+    private final PlayerIdleTracker idleActivity=new PlayerIdleTracker();
+    private final PlayerIdleTracker.Timers idleTimers=new PlayerIdleTracker.Timers();
     private final List<MarkerGroup> markerGroups=new ArrayList<>();
     private MarkerPresets presets=new MarkerPresets();
     private String presetError;
@@ -354,6 +356,7 @@ public class DynamicMarkersPlugin extends Plugin
     private volatile boolean contextKnown;
     private void resetContextTracking(){
         observedContext=null;observedContextKnown=false;currentContext=null;contextKnown=false;
+        idleActivity.clear();idleTimers.clear();
     }
     public boolean canUseTabTriggers(ScreenMarker marker){
         MarkerGroup group=getGroup(marker.getGroupId());
@@ -370,7 +373,10 @@ public class DynamicMarkersPlugin extends Plugin
     private void applyGroupGate(ScreenMarker m){
         MarkerGroup g=getGroup(m.getGroupId());
         m.setGroupSuppressed(g!=null&&!isGroupActive(g));
-        if(!m.isGroupActive())m.setPreview(false);
+        if(!m.isGroupActive()){
+            m.setPreview(false);
+            for(TriggerEngine.Rule rule:m.getRules()==null?Collections.<TriggerEngine.Rule>emptyList():m.getRules())idleTimers.reset(rule);
+        }
     }
     private void refreshGroupGates(){
         for(ScreenMarkerOverlay o:screenMarkers)applyGroupGate(o.getMarker());
@@ -566,7 +572,7 @@ public class DynamicMarkersPlugin extends Plugin
             if(isAttachingMarker(marker))finishCreation(true);
             if(!screenMarkers.remove(marker))continue;
             removed.add(marker.getMarker().getId());
-            for(TriggerEngine.Rule r:marker.getMarker().getRules())sequencer.cancel(r);
+            for(TriggerEngine.Rule r:marker.getMarker().getRules())cancelRule(r);
             removeMarkerOverlay(marker);
         }
         if(removed.isEmpty())return;
@@ -703,7 +709,8 @@ public class DynamicMarkersPlugin extends Plugin
             && (!rule.trigger.isTabTrigger()||canUseTabTriggers(o.getMarker()))))return;
         if(sequencer.start(Collections.singletonList(rule),this::find)&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
-    public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);}
+    public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);idleTimers.reset(rule);}
+    public void resetIdleRule(TriggerEngine.Rule rule){idleTimers.reset(rule);}
     void saveMarkerPlacement(ScreenMarkerOverlay o){overlayManager.saveOverlay(o);}
     public void detach(ScreenMarkerOverlay o) {
         ScreenMarker m=o.getMarker();
@@ -779,6 +786,7 @@ public class DynamicMarkersPlugin extends Plugin
     }
     @Subscribe public void onClientTick(ClientTick e){
         if(!active||profileChanging||switchingPreset||client.getGameState()!=GameState.LOGGED_IN)return;
+        idleActivity.observe(client.getLocalPlayer());
         GroupCondition next=GroupCondition.read(client);
         if(!observedContextKnown||observedContext!=next){
             observedContext=next;observedContextKnown=true;
@@ -812,18 +820,33 @@ public class DynamicMarkersPlugin extends Plugin
     }
     @Subscribe public void onGameStateChanged(GameStateChanged e) {
         if(e.getGameState()!=GameState.LOGGED_IN){
-            observedContext=null;observedContextKnown=false;dispatch(this::clearObservedContext);
+            idleActivity.clear();
+            observedContext=null;observedContextKnown=false;dispatch(()->{clearObservedContext();idleTimers.clear();});
             xpReady=false;synchronized(xp){xp.clear();}
             // Region loading is not a logout; pending effects still wait for actual ticks.
             if(e.getGameState()!=GameState.LOADING)dispatch(sequencer::clear);
         }
     }
     @Subscribe public void onGameTick(GameTick e) {
-        if(client.getGameState()!=GameState.LOGGED_IN)return;
-        dispatch(()->{if(sequencer.onTick(this::find))pluginPanel.refreshIndicators();});
+        if(!active||profileChanging||switchingPreset||client.getGameState()!=GameState.LOGGED_IN)return;
+        boolean idle=idleActivity.onGameTick(client.getLocalPlayer());
+        dispatch(()->advanceGameTick(idle));
         if(!xpReady){
             synchronized(xp){xp.clear();for(Skill s:Skill.values())xp.put(s,client.getSkillExperience(s));xpReady=true;}
         }
+    }
+    // Advance pending waits before firing new rules, so an idle-triggered
+    // Wait N starts counting on the next game tick, not this one.
+    void advanceGameTick(boolean idle){
+        boolean changed=sequencer.onTick(this::find);
+        List<TriggerEngine.Rule> eligible=new ArrayList<>();
+        for(ScreenMarkerOverlay overlay:screenMarkers){
+            ScreenMarker marker=overlay.getMarker();
+            if(marker.isGroupActive())for(TriggerEngine.Rule rule:marker.getRules())
+                if(TriggerEngine.matches(rule,TriggerEngine.Trigger.PLAYER_IDLE,"",0))eligible.add(rule);
+        }
+        changed|=sequencer.start(idleTimers.onTick(idle,eligible),this::find);
+        if(changed&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     @Subscribe public void onStatChanged(StatChanged e) {
         if(!xpReady||client.getGameState()!=GameState.LOGGED_IN||e.getSkill()==null)return;

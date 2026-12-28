@@ -98,8 +98,8 @@ public class TabTriggerTest {
         MarkerPresets restored=MarkerPresets.read(gson,gson.toJson(presets));
         assertEquals(2,restored.get("Old").markers(gson).get(0).getRules().size());
         assertEquals(TriggerEngine.Trigger.TAB_OPEN,restored.get("Old").markers(gson).get(0).getRules().get(1).trigger);
-        assertEquals(2,TriggerEngine.Trigger.options(false).length);
-        assertEquals(4,TriggerEngine.Trigger.options(true).length);
+        assertEquals(3,TriggerEngine.Trigger.options(false).length);
+        assertEquals(5,TriggerEngine.Trigger.options(true).length);
         assertEquals(6,TriggerEngine.EffectType.values().length);
         assertFalse(gson.toJson(restored).contains("\\\"RESET\\\""));
     }
