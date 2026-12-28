@@ -53,7 +53,7 @@ public class WorldMarkerTest {
             });
         }
     }
-    private static Model model(Shape shape){
+    private static Model model(Shape shape,boolean boundingBox){
         if(shape==null)return null;
         int[] x,y,a,b,c;
         if(shape instanceof Polygon){
@@ -75,6 +75,21 @@ public class WorldMarkerTest {
                 case "getVerticesY":return vy;
                 case "getVerticesZ":return vz;
                 case "getFaceCount":return a.length;
+                case "getFaceColors3":return new int[a.length];
+                case "useBoundingBox":return boundingBox;
+                case "getAABB":
+                    Rectangle bounds=shape.getBounds();
+                    return proxy(AABB.class,(box,method,params)->{
+                        switch(method.getName()){
+                            case "getCenterX":return bounds.x+bounds.width/2-300;
+                            case "getCenterY":return bounds.y+bounds.height/2-200;
+                            case "getCenterZ":return 0;
+                            case "getExtremeX":return bounds.width/2+10;
+                            case "getExtremeY":return bounds.height/2+10;
+                            case "getExtremeZ":return 10;
+                            default:return zero(method);
+                        }
+                    });
                 case "getFaceIndices1":return a;
                 case "getFaceIndices2":return b;
                 case "getFaceIndices3":return c;
@@ -86,6 +101,7 @@ public class WorldMarkerTest {
         WorldPoint location=new WorldPoint(BASE+3,BASE+3,0);
         Shape hull=new Polygon(new int[]{100,150,100},new int[]{100,150,150},3);
         final NPC npc;
+        boolean boundingBox;
         WorldView modelView;
         Actor(int index){
             npc=proxy(NPC.class,(p,m,a)->{
@@ -98,7 +114,7 @@ public class WorldMarkerTest {
                     case "getWorldView":return modelView;
                     case "getLocalLocation":return new LocalPoint(448,448,WorldView.TOPLEVEL);
                     case "getFootprintSize":return 1;
-                    case "getModel":return model(hull);
+                    case "getModel":return model(hull,boundingBox);
                     default:return zero(m);
                 }
             });
@@ -115,7 +131,8 @@ public class WorldMarkerTest {
         final Client client;
         final GameObject object;
         final Tile ground;
-        Shape objectHull=new Rectangle(20,40,30,60);
+        Shape objectHull=new Rectangle(26,46,18,48);
+        Shape objectClickbox=new Rectangle(20,40,30,60);
         boolean objectPresent=true,shift=true;
         Tile selected;
         net.runelite.api.Point mouse;
@@ -125,7 +142,7 @@ public class WorldMarkerTest {
             object=proxy(GameObject.class,(p,m,a)->{
                 if(m.getName().equals("getId"))return OBJECT;
                 if(m.getName().equals("getConvexHull"))return objectHull;
-                if(m.getName().equals("getRenderable"))return model(objectHull);
+                if(m.getName().equals("getClickbox"))return objectClickbox;
                 if(m.getName().equals("getWorldView"))return modelView;
                 if(m.getName().equals("getX")||m.getName().equals("getY"))return 448;
                 return zero(m);
@@ -253,7 +270,7 @@ public class WorldMarkerTest {
     }
 
     @Test public void nonInteractiveObjectOnHoveredTileGetsItsOwnMenuTarget(){
-        Game g=new Game();g.selected=g.tiles[0][2][2];g.mouse=new net.runelite.api.Point(30,55);
+        Game g=new Game();g.selected=g.tiles[0][2][2];g.mouse=new net.runelite.api.Point(22,44);
         List<WorldMarkerAnchor.Selection> targets=WorldMarkerAnchor.menuTargets(g.client,
             new MenuEntry[]{new Entry(MenuAction.WALK,0,2,2,"",null).entry});
         assertEquals(2,targets.size());assertEquals(WorldMarkerAnchor.Kind.TILE,targets.get(0).anchor.getKind());
@@ -261,18 +278,18 @@ public class WorldMarkerTest {
         assertEquals(OBJECT,targets.get(1).anchor.getId());
     }
 
-    @Test public void objectSilhouetteFollowsProjectionAndHidesWhenNotPresent(){
+    @Test public void objectClickboxFollowsProjectionAndHidesWhenNotPresent(){
         Game g=new Game();ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(0));
         assertFalse(o.isMovable());assertFalse(o.isResizable());
         BufferedImage image=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics=image.createGraphics();
         try{
-            o.render(graphics);assertEquals(g.objectHull.getBounds(),o.getRenderedBounds());assertTrue(o.containsPoint(35,55));
-            assertTrue(new Color(image.getRGB(35,55),true).getAlpha()>0);
-            g.objectHull=new Rectangle(70,90,40,40);o.render(graphics);
-            assertEquals(g.objectHull.getBounds(),o.getRenderedBounds());assertFalse(o.containsPoint(35,55));
-            g.objectHull=null;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
-            g.objectHull=new Rectangle(70,90,40,40);g.objectPresent=false;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+            o.render(graphics);assertEquals(g.objectClickbox.getBounds(),o.getRenderedBounds());assertTrue(o.containsPoint(22,44));assertFalse(g.objectHull.contains(22,44));
+            assertTrue(new Color(image.getRGB(22,44),true).getAlpha()>0);
+            g.objectClickbox=new Rectangle(70,90,40,40);o.render(graphics);
+            assertEquals(g.objectClickbox.getBounds(),o.getRenderedBounds());assertFalse(o.containsPoint(35,55));
+            g.objectClickbox=null;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+            g.objectClickbox=new Rectangle(70,90,40,40);g.objectPresent=false;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
             g.objectPresent=true;g.plane=1;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
             g.plane=0;o.getMarker().setRuntimeVisibility(false);o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
         }finally{graphics.dispose();}
@@ -282,11 +299,12 @@ public class WorldMarkerTest {
         Game g=new Game();ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(1));
         Graphics2D graphics=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
         try{
-            o.render(graphics);assertEquals(g.actor.hull.getBounds(),o.getRenderedBounds());
-            assertFalse(o.containsPoint(145,105));assertTrue(o.containsPoint(105,145));
+            o.render(graphics);assertEquals(new Rectangle(95,95,60,60),o.getRenderedBounds());
+            assertFalse(g.actor.hull.contains(145,105));assertTrue(o.containsPoint(145,105));
+            assertTrue(o.containsPoint(105,145));assertFalse(o.containsPoint(94,120));
             g.actor.location=new WorldPoint(BASE+30,BASE+30,0);
             g.actor.hull=new Rectangle(250,200,40,50);
-            o.render(graphics);assertEquals(g.actor.hull.getBounds(),o.getRenderedBounds());
+            o.render(graphics);assertEquals(new Rectangle(245,195,50,60),o.getRenderedBounds());
             // No match outside the saved nearby spawn region.
             g.npcs.removeIf(n->n==g.actor.npc);g.duplicate.location=new WorldPoint(BASE+40,BASE+40,0);
             o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
@@ -367,24 +385,48 @@ public class WorldMarkerTest {
         assertTrue(plugin.getScreenMarkers().isEmpty());
     }
 
-    @Test public void meshFacesExcludeGapsTransparentAndBackFacingTriangles(){
-        int[] x={10,10,30,30,50,50,70,70,80,80,100,100};
-        int[] y={10,40,40,10,10,40,40,10,10,40,40,10};
-        int[] a={0,0,4,4,8,8,8},b={1,2,5,6,9,10,11},c={2,3,6,7,10,11,10};
-        Model m=proxy(Model.class,(p,method,args)->{
-            switch(method.getName()){
-                case "getFaceCount":return a.length;
-                case "getFaceIndices1":return a;
-                case "getFaceIndices2":return b;
-                case "getFaceIndices3":return c;
-                case "getFaceTransparencies":return new byte[]{0,0,0,0,(byte)255,(byte)255,0};
-                default:return zero(method);
-            }
-        });
-        Shape shape=ModelSilhouette.faces(m,x,y);
-        assertTrue(shape.contains(20,25));assertTrue(shape.contains(60,25));
-        assertFalse(shape.contains(40,25));assertFalse(shape.contains(90,25));
-        assertEquals(new Rectangle(10,10,60,30),shape.getBounds());
+    @Test public void nativeClickboxPreservesConcaveGapsInsteadOfDrawingEnclosingHull(){
+        Game g=new Game();
+        java.awt.geom.Area box=new java.awt.geom.Area(new Rectangle(20,20,20,60));
+        box.add(new java.awt.geom.Area(new Rectangle(40,60,40,20)));
+        g.objectClickbox=box;
+        ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(0));
+        BufferedImage image=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics=image.createGraphics();
+        try{
+            o.render(graphics);
+            assertEquals(new Rectangle(20,20,60,60),o.getRenderedBounds());
+            assertTrue(o.containsPoint(30,30));assertTrue(o.containsPoint(60,70));
+            assertFalse(o.containsPoint(60,30));assertEquals(0,image.getRGB(60,30));
+        }finally{graphics.dispose();}
+    }
+
+    @Test public void overlappingClickboxPartsAreUnionedWithoutInteriorHoles(){
+        Game g=new Game();
+        Polygon left=new Polygon(new int[]{20,60,60,20},new int[]{20,20,60,60},4);
+        Polygon right=new Polygon(new int[]{40,80,80,40},new int[]{20,20,60,60},4);
+        g.objectClickbox=new net.runelite.api.geometry.Shapes<>(left,right);
+        ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(0));
+        BufferedImage image=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics=image.createGraphics();
+        try{
+            o.render(graphics);
+            assertTrue(o.containsPoint(50,40));assertTrue(o.containsPoint(25,40));assertTrue(o.containsPoint(75,40));
+            assertEquals(new Rectangle(20,20,60,40),o.getRenderedBounds());
+            assertTrue(new Color(image.getRGB(50,40),true).getAlpha()>0);
+        }finally{graphics.dispose();}
+    }
+
+    @Test public void npcBoundingBoxPickingUsesWiderHullAndHidesWithoutModel(){
+        Game g=new Game();g.actor.boundingBox=true;
+        ScreenMarkerOverlay o=marker(g,WorldMarkerAnchor.menuTargets(g.client,g.entries()).get(1));
+        Graphics2D graphics=new BufferedImage(600,400,BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try{
+            o.render(graphics);
+            assertEquals(new Rectangle(90,90,70,70),o.getRenderedBounds());
+            assertTrue(o.containsPoint(92,120));assertFalse(o.containsPoint(89,120));
+            g.actor.hull=null;o.render(graphics);assertTrue(o.getRenderedBounds().isEmpty());
+        }finally{graphics.dispose();}
     }
 
     @Test public void tileRemovalLeavesOtherTargetsAndCleansEffects()throws Exception{

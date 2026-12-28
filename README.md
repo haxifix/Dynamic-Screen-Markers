@@ -98,14 +98,14 @@ names; ground targets display only Tile. A marked target offers
 and references to those markers in remaining effects. New markers appear
 under Ungrouped; move them to a group as usual.
 
-- Objects and NPCs use a silhouette formed by projecting the actual mesh
-  triangles, excluding back-facing, hidden, and effectively transparent faces.
-  Outlines stay inside the silhouette; the same concave shape is used for
-  click detection. Missing or non-projectable models stay hidden rather than
-  falling back to a broad hull. The geometry is not a depth-buffer or
-  texture-alpha mask, so occlusion by other scenery and texture cutouts may
-  differ from the visible game pixels. A ground tile uses its
-  terrain-projected polygon.
+- Objects use RuneLite's native object clickbox. NPCs use the same model
+  clickbox projection, including the game's bounding-box picking flag and
+  projected interaction tolerance. The outline traces that shape rather than
+  the tight mesh silhouette or an enclosing convex hull; non-clickable gaps
+  remain outside the marker. The fill, outline and marker click detection
+  share the same geometry, updated as the scene moves. Missing clickboxes
+  stay hidden. Actual game actions still depend on menu priority and other
+  overlapping targets. A ground tile uses its terrain-projected polygon.
 - Object markers persist by object ID and selected world tile. Ground tile
   markers persist by location and plane. They hide when outside the scene,
   on another plane, or when the corresponding object is not present.
@@ -277,13 +277,13 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 86 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 88 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, precise mesh silhouette and tile projection, NPC identity tracking, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
-widget-selection, inventory/bank item-follow behavior, world-space menu entries and scene highlights, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle launcher
+widget-selection, inventory/bank item-follow behavior, world-space menu entries and scene highlights, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle wrapper could not download its distribution in this environment; the Gradle launcher
 was not exercised in this environment.
 
 ## Credits

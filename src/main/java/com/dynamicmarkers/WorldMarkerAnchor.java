@@ -103,7 +103,7 @@ public final class WorldMarkerAnchor {
             if(mouse!=null){
                 for(TileObject object:objectsAt(hoveredGround)){
                     if(object==null||namedObjects.contains(object))continue;
-                    Shape shape=ModelSilhouette.object(client,object);
+                    Shape shape=WorldClickbox.object(object);
                     if(shape==null||!shape.contains(mouse.getX(),mouse.getY()))continue;
                     WorldPoint actual=hoveredGround.getWorldLocation();
                     WorldPoint saved=canonical(view,hoveredGround.getLocalLocation(),actual);
@@ -222,7 +222,7 @@ public final class WorldMarkerAnchor {
             if(anchor.kind==Kind.NPC){
                 NPC actor=resolveNpc(client,view,anchor);
                 if(actor==null||actor.getWorldLocation()==null||actor.getWorldLocation().getPlane()!=view.getPlane())return null;
-                return ModelSilhouette.actor(client,actor);
+                return WorldClickbox.actor(client,actor);
             }
             for(WorldPoint location:locations(client,view,anchor)){
                 Tile tile=tileAt(view,location);
@@ -234,7 +234,7 @@ public final class WorldMarkerAnchor {
                 }else{
                     TileObject object=findObject(client,tile,anchor.id,false);
                     if(object==null)continue;
-                    shape=ModelSilhouette.object(client,object);
+                    shape=WorldClickbox.object(object);
                 }
                 preferred=location;
                 return shape;

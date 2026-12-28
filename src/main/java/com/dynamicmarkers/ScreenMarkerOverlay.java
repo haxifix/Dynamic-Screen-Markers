@@ -145,6 +145,8 @@ public class ScreenMarkerOverlay extends Overlay
         Shape shape=worldTracker.shape(client,marker.getWorldAnchor());
         if(shape==null)return null;
         Rectangle viewport=new Rectangle(client.getViewportXOffset(),client.getViewportYOffset(),client.getViewportWidth(),client.getViewportHeight());
+        // Consolidate the native clickbox polygons so the outline has no internal seams.
+        shape=WorldClickbox.area(shape);
         Area hit=new Area(shape);
         if(!viewport.isEmpty())hit.intersect(new Area(viewport));
         if(hit.isEmpty())return null;
@@ -158,7 +160,7 @@ public class ScreenMarkerOverlay extends Overlay
                 Graphics2D stroke=(Graphics2D)copy.create();
                 try{
                     boolean tile=marker.getWorldAnchor().getKind()==WorldMarkerAnchor.Kind.TILE;
-                    // Keep the model outline inside the same silhouette used for clicks.
+                    // Keep the model outline inside the same clickbox used for clicks.
                     if(!tile)stroke.clip(shape);
                     stroke.setStroke(new BasicStroke(marker.getBorderThickness()*(tile?1f:2f),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
                     stroke.setColor(marker.getRuntimeColor());stroke.draw(shape);
