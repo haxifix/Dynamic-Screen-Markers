@@ -20,6 +20,7 @@ final class MarkerGroupPanel extends JPanel {
     private final DynamicMarkersPlugin plugin;
     private final MarkerGroup group;
     private final JLabel status=new JLabel();
+    private final JCheckBox enabled=new JCheckBox();
     private final JPanel body=new JPanel();
 
     MarkerGroupPanel(DynamicMarkersPlugin plugin,MarkerGroup group,DynamicMarkersPluginPanel parent){
@@ -43,7 +44,7 @@ final class MarkerGroupPanel extends JPanel {
         title.setAlignmentY(Component.CENTER_ALIGNMENT);
         header.add(title);
         header.add(Box.createHorizontalStrut(3));
-        JCheckBox enabled=new JCheckBox();enabled.setOpaque(false);enabled.setSelected(group.isEnabled());
+        enabled.setOpaque(false);enabled.setSelected(group.isRuntimeEnabled());
         enabled.setToolTipText("Enable/disable entire group");enabled.addActionListener(e->{
             group.setEnabled(enabled.isSelected());plugin.groupSettingsChanged();refreshStatus();
         });
@@ -106,7 +107,8 @@ final class MarkerGroupPanel extends JPanel {
 
     void refreshStatus(){
         boolean active=plugin.isGroupActive(group);
-        status.setText(!group.isEnabled()?"Disabled":group.getCondition()==GroupCondition.ALWAYS?"Always enabled":active?"Tab open":"Tab closed");
+        enabled.setSelected(group.isRuntimeEnabled());
+        status.setText(!group.isRuntimeEnabled()?"Disabled":group.getCondition()==GroupCondition.ALWAYS?"Always enabled":active?"Tab open":"Tab closed");
         status.setForeground(active?new Color(0x77ce8d):ColorScheme.LIGHT_GRAY_COLOR);
         status.setToolTipText(group.getCondition().toString());
     }

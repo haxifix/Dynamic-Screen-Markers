@@ -238,12 +238,23 @@ original show/hide icon. Click it to expand or collapse the per-marker tree.
   from loaded legacy markers and presets, while other rules and effects are
   retained. The former Reset button has been replaced by Export.
 - **+ Effect** below that trigger adds an indented child with an effect dropdown,
-  a target-marker dropdown when needed, an optional color picker, and
+  a target-marker or target-group dropdown when needed, an optional color picker, and
   up/down/delete controls. Effects run in displayed order. Each trigger owns
   its own independent list.
 - **Change fill color** changes the target marker's temporary fill color.
   Choose a color and opacity (0 is transparent; 255 is opaque). The saved
   original fill is unchanged. Reload the saved configuration to restore it.
+- **Enable group** and **Disable group** target a named group, rather than
+  individual markers. A disabled group suppresses all its markers and
+  their automatic triggers; enabling restores each marker's independent
+  visibility and still respects the group's Enable when condition.
+  These effects change only the live group gate, not its saved default.
+  The group header checkbox and status reflect the live state; manual
+  checkbox changes set the saved default and clear the temporary override.
+  Reloading a configuration restores saved group enable states. Effects
+  that already started continue through waits even if their own group
+  becomes disabled. Group effects are available when at least one group
+  exists. Deleting a group removes effects that target it.
 - **Wait X game ticks** has a tick count instead of a marker target. It pauses
   only the current effect sequence. Each activation starts an independent
   sequence using a snapshot of the effect list. Wait uses actual logged-in
@@ -295,10 +306,10 @@ visual guidance can be subject to review depending on intended use.
 ## Validation
 
 All Java source compiled against the RuneLite 1.13.10 client/API with
-Lombok delombok and Eclipse Java Compiler (Java 11 target). All 97 automated tests passed and cover
+Lombok delombok and Eclipse Java Compiler (Java 11 target). All 104 automated tests passed and cover
 the original v1 rule engine, v2 visibility/effect ordering, native-format parsing,
 placement-key copying, runtime-state persistence, widget movement/hiding,
-overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, player idle movement/animation/interaction detection, independent and rearming idle timers, idle-to-active transitions without repeated or synthetic activations, group gating, idle and active trigger editors, waits and portable configuration round trips, and persistence).
+overlay hit bounds, headless Swing card expansion, moving mouse presses, no duplicate activation, input filtering, tick sequencing, fill rendering, cancellation, effect editor parameters, context-sensitive group gates, group persistence, collapsible group cards, grouped creation, validated marker drag-and-drop transfers, bank conditions, independent preset snapshots, placement restoration, startup persistence, saved configuration switching, cancellation and recovery, tab transitions, dropdown filtering, retired-rule migration, portable JSON round trips, collision protection, invalid import rejection and sidebar spacing, including rendered spacer color, item-follow movement, missing/hidden item suppression, duplicate matching, mouse selection and item-anchor persistence, and attachment of existing markers (including selection, cancellation, detach, widget movement, inventory item attachment and movement, duplicate selection, unified checkbox-driven selection, bank item movement, hover highlighting, clipping, bank-side inventory, checkbox contrast, grouped attach-label layout, world menu selection/order/removal, colored names, native clickbox outlines, concave gaps, overlapping clickbox polygons, NPC bounding-box picking and tile projection, NPC identity tracking, player idle movement/animation/interaction detection, independent and rearming idle timers, idle-to-active transitions without repeated or synthetic activations, group gating, idle and active trigger editors, group enable/disable effects, group target validation, temporary state restoration, and group effect UI, waits and portable configuration round trips, and persistence).
 
 A live RuneLite session, native file chooser dialogs and full in-game Alt-drag and
 widget-selection, inventory/bank item-follow behavior, world-space menu entries and scene highlights, real fixed/resizable tab switching, and live preset swapping (including RuneLite overlay geometry reload) still require on-device testing. The Gradle wrapper could not download its distribution in this environment; the Gradle launcher

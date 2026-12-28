@@ -3,7 +3,7 @@ package com.dynamicmarkers;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.function.LongFunction;
+import java.util.function.Predicate;
 
 /**
  * Runs ordered effect lists in independent, non-blocking sequences.
@@ -36,31 +36,31 @@ final class EffectSequencer {
     }
 
     /** Execute each matching rule independently until its first wait or end. */
-    synchronized boolean start(List<TriggerEngine.Rule> rules, LongFunction<ScreenMarker> find) {
+    synchronized boolean start(List<TriggerEngine.Rule> rules, Predicate<TriggerEngine.Effect> apply) {
         boolean changed = false;
         for (TriggerEngine.Rule rule : rules) {
             Sequence sequence = new Sequence(rule);
-            changed |= advance(sequence, find);
+            changed |= advance(sequence, apply);
             if (!sequence.complete()) pending.add(sequence);
         }
         return changed;
     }
 
     /** Advance exactly one game tick; a wait of 3 resumes on the third subsequent tick. */
-    synchronized boolean onTick(LongFunction<ScreenMarker> find) {
+    synchronized boolean onTick(Predicate<TriggerEngine.Effect> apply) {
         tick++;
         boolean changed = false;
         Iterator<Sequence> iterator = pending.iterator();
         while (iterator.hasNext()) {
             Sequence sequence = iterator.next();
             if (sequence.due > tick) continue;
-            changed |= advance(sequence, find);
+            changed |= advance(sequence, apply);
             if (sequence.complete()) iterator.remove();
         }
         return changed;
     }
 
-    private boolean advance(Sequence sequence, LongFunction<ScreenMarker> find) {
+    private boolean advance(Sequence sequence, Predicate<TriggerEngine.Effect> apply) {
         boolean changed = false;
         while (!sequence.complete()) {
             TriggerEngine.Effect effect = sequence.effects.get(sequence.next++);
@@ -68,7 +68,7 @@ final class EffectSequencer {
                 sequence.due = tick + Math.max(1, effect.ticks);
                 break;
             }
-            changed |= TriggerEngine.applyEffect(effect, find);
+            changed |= apply.test(effect);
         }
         return changed;
     }

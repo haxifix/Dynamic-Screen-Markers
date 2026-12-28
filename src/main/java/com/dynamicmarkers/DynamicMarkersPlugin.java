@@ -297,7 +297,8 @@ public class DynamicMarkersPlugin extends Plugin
             for(TriggerEngine.Rule rule:m.getRules()){
                 if(rule==null||rule.trigger==null||rule.effects==null)throw new IllegalArgumentException("Invalid trigger.");
                 for(TriggerEngine.Effect effect:rule.effects){
-                    if(effect==null||effect.type==null||(effect.type.requiresTarget()&&!ids.contains(effect.target)))
+                    if(effect==null||effect.type==null||(effect.type.requiresMarkerTarget()&&!ids.contains(effect.target))
+                        ||(effect.type.requiresGroupTarget()&&!groupIds.contains(effect.target)))
                         throw new IllegalArgumentException("Invalid effect target.");
                 }
             }
@@ -399,6 +400,8 @@ public class DynamicMarkersPlugin extends Plugin
         for(ScreenMarkerOverlay o:screenMarkers){
             ScreenMarker m=o.getMarker();
             if(Objects.equals(m.getGroupId(),group.getId())){m.setGroupId(null);applyGroupGate(m);}
+            for(TriggerEngine.Rule rule:m.getRules())
+                rule.effects.removeIf(e->e.type.requiresGroupTarget()&&e.target==group.getId());
         }
         updateConfig();
         if(pluginPanel!=null)pluginPanel.rebuild();
@@ -577,7 +580,7 @@ public class DynamicMarkersPlugin extends Plugin
         }
         if(removed.isEmpty())return;
         for(ScreenMarkerOverlay other:screenMarkers)for(TriggerEngine.Rule r:other.getMarker().getRules())
-            r.effects.removeIf(e->e.type.requiresTarget()&&removed.contains(e.target));
+            r.effects.removeIf(e->e.type.requiresMarkerTarget()&&removed.contains(e.target));
         if(pluginPanel!=null)pluginPanel.rebuild();
         updateConfig();
     }
@@ -648,7 +651,7 @@ public class DynamicMarkersPlugin extends Plugin
                 lastId.accumulateAndGet(m.getId(),Math::max);
             }
             for(ScreenMarker m:data) {
-                for(TriggerEngine.Rule r:m.getRules())r.effects.removeIf(e->e.type.requiresTarget()&&!ids.contains(e.target));
+                for(TriggerEngine.Rule r:m.getRules())r.effects.removeIf(e->(e.type.requiresMarkerTarget()&&!ids.contains(e.target))||(e.type.requiresGroupTarget()&&getGroup(e.target)==null));
                 ScreenMarkerOverlay o=new ScreenMarkerOverlay(m,client);
                 screenMarkers.add(o); registerMarkerOverlay(o);
             }
@@ -704,10 +707,23 @@ public class DynamicMarkersPlugin extends Plugin
         for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().getId()==id)return o.getMarker();
         return null;
     }
+    /** Group effects modify only the live enable gate, just like marker visibility effects. */
+    boolean applyRuntimeEffect(TriggerEngine.Effect effect){
+        if(effect.type!=null&&effect.type.requiresGroupTarget()){
+            MarkerGroup group=getGroup(effect.target);
+            if(group==null)return false;
+            boolean enabled=effect.type==TriggerEngine.EffectType.ENABLE_GROUP;
+            if(group.isRuntimeEnabled()==enabled)return false;
+            group.setRuntimeEnabled(enabled);
+            refreshGroupGates();
+            return true;
+        }
+        return TriggerEngine.applyEffect(effect,this::find);
+    }
     public void testRule(TriggerEngine.Rule rule) {
         if(screenMarkers.stream().noneMatch(o->o.getMarker().getRules().stream().anyMatch(r->r==rule)
             && (!rule.trigger.isTabTrigger()||canUseTabTriggers(o.getMarker()))))return;
-        if(sequencer.start(Collections.singletonList(rule),this::find)&&pluginPanel!=null)pluginPanel.refreshIndicators();
+        if(sequencer.start(Collections.singletonList(rule),this::applyRuntimeEffect)&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     public void cancelRule(TriggerEngine.Rule rule){sequencer.cancel(rule);idleTimers.reset(rule);}
     public void resetIdleRule(TriggerEngine.Rule rule){idleTimers.reset(rule);}
@@ -767,7 +783,7 @@ public class DynamicMarkersPlugin extends Plugin
             if((!menuOpen||o.getMarker().getWorldAnchor()==null)&&o.getMarker().isGroupActive()&&o.getMarker().isRuntimeVisible()&&o.containsPoint(x,y)){
                 List<TriggerEngine.Rule> matched=new ArrayList<>();
                 for(TriggerEngine.Rule r:o.getMarker().getRules())if(TriggerEngine.matches(r,TriggerEngine.Trigger.CLICK,"",0))matched.add(r);
-                if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
+                if(sequencer.start(matched,this::applyRuntimeEffect))pluginPanel.refreshIndicators();
                 break;
             }
         }
@@ -781,7 +797,7 @@ public class DynamicMarkersPlugin extends Plugin
             List<TriggerEngine.Rule> matched=new ArrayList<>();
             for(ScreenMarkerOverlay o:screenMarkers)if(o.getMarker().isGroupActive())for(TriggerEngine.Rule r:o.getMarker().getRules())
                 if(TriggerEngine.matches(r,trigger,skill,gain))matched.add(r);
-            if(sequencer.start(matched,this::find))pluginPanel.refreshIndicators();
+            if(sequencer.start(matched,this::applyRuntimeEffect))pluginPanel.refreshIndicators();
         });
     }
     @Subscribe public void onClientTick(ClientTick e){
@@ -803,14 +819,14 @@ public class DynamicMarkersPlugin extends Plugin
         List<TriggerEngine.Rule> matched=new ArrayList<>();
         collectTabRules(previous,TriggerEngine.Trigger.TAB_CLOSED,matched);
         collectTabRules(next,TriggerEngine.Trigger.TAB_OPEN,matched);
-        if(sequencer.start(matched,this::find)&&pluginPanel!=null)pluginPanel.refreshIndicators();
+        if(sequencer.start(matched,this::applyRuntimeEffect)&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     private void collectTabRules(GroupCondition condition,TriggerEngine.Trigger trigger,List<TriggerEngine.Rule> matched){
         if(condition==null||condition==GroupCondition.ALWAYS)return;
         for(ScreenMarkerOverlay overlay:screenMarkers){
             ScreenMarker marker=overlay.getMarker();
             MarkerGroup group=getGroup(marker.getGroupId());
-            if(group==null||!group.isEnabled()||group.getCondition()!=condition)continue;
+            if(group==null||!group.isRuntimeEnabled()||group.getCondition()!=condition)continue;
             for(TriggerEngine.Rule rule:marker.getRules())
                 if(TriggerEngine.matches(rule,trigger,"",0))matched.add(rule);
         }
@@ -838,7 +854,7 @@ public class DynamicMarkersPlugin extends Plugin
     // Advance pending waits before firing new rules, so an idle-triggered
     // Wait N starts counting on the next game tick, not this one.
     void advanceGameTick(PlayerIdleTracker.State playerState){
-        boolean changed=sequencer.onTick(this::find);
+        boolean changed=sequencer.onTick(this::applyRuntimeEffect);
         List<TriggerEngine.Rule> eligible=new ArrayList<>();
         for(ScreenMarkerOverlay overlay:screenMarkers){
             ScreenMarker marker=overlay.getMarker();
@@ -846,7 +862,7 @@ public class DynamicMarkersPlugin extends Plugin
                 if(TriggerEngine.matches(rule,TriggerEngine.Trigger.PLAYER_IDLE,"",0)
                     ||TriggerEngine.matches(rule,TriggerEngine.Trigger.PLAYER_ACTIVE,"",0))eligible.add(rule);
         }
-        changed|=sequencer.start(idleTimers.onTick(playerState,eligible),this::find);
+        changed|=sequencer.start(idleTimers.onTick(playerState,eligible),this::applyRuntimeEffect);
         if(changed&&pluginPanel!=null)pluginPanel.refreshIndicators();
     }
     @Subscribe public void onStatChanged(StatChanged e) {

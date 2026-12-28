@@ -26,10 +26,16 @@ public final class TriggerEngine {
     public enum EffectType {
         HIDE("Hide marker"), SHOW("Show marker"), TOGGLE("Toggle marker"),
         COLOR("Change border color"), FILL_COLOR("Change fill color"),
-        WAIT("Wait X game ticks");
+        WAIT("Wait X game ticks"), ENABLE_GROUP("Enable group"), DISABLE_GROUP("Disable group");
         private final String label;
         EffectType(String label){this.label=label;}
         public boolean requiresTarget(){return this!=WAIT;}
+        public boolean requiresGroupTarget(){return this==ENABLE_GROUP||this==DISABLE_GROUP;}
+        public boolean requiresMarkerTarget(){return requiresTarget()&&!requiresGroupTarget();}
+        public static EffectType[] options(boolean hasGroups){
+            if(hasGroups)return values();
+            return java.util.Arrays.stream(values()).filter(t->!t.requiresGroupTarget()).toArray(EffectType[]::new);
+        }
         @Override public String toString(){return label;}
     }
     public static final class Rule {
@@ -82,7 +88,7 @@ public final class TriggerEngine {
             (xp>=Math.max(1,r.minXp) && ("ANY".equals(r.skill) || skill.equals(r.skill))));
     }
     static boolean applyEffect(Effect e,LongFunction<ScreenMarker> find) {
-        if(e.type==null || !e.type.requiresTarget())return false;
+        if(e.type==null || !e.type.requiresMarkerTarget())return false;
         ScreenMarker m=find.apply(e.target);
         if(m==null)return false;
         switch(e.type) {

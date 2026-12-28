@@ -105,6 +105,34 @@ public class MarkerPresetsTest {
         assertEquals("11:22",restarted.readSetting("runelite","dynamicmarker1_preferredLocation"));
     }
 
+    @Test public void groupEffectsPersistButRuntimeEnableStateDoesNotAndInvalidTargetsAreRejected() throws Exception {
+        TestPlugin plugin=new TestPlugin(new HashMap<>());
+        MarkerGroup group=plugin.createGroup("Effects");
+        ScreenMarker owner=marker(1,"Owner");owner.setGroupId(group.getId());
+        TriggerEngine.Rule rule=new TriggerEngine.Rule();TriggerEngine.Effect disable=new TriggerEngine.Effect();
+        disable.type=TriggerEngine.EffectType.DISABLE_GROUP;disable.target=group.getId();rule.effects.add(disable);owner.getRules().add(rule);
+        plugin.getScreenMarkers().add(new ScreenMarkerOverlay(owner,null));
+        plugin.savePreset("Group effects",false);
+        plugin.testRule(rule);assertFalse(group.isRuntimeEnabled());assertTrue(group.isEnabled());
+        assertFalse(plugin.hasUnsavedPresetChanges());
+        java.nio.file.Path file=java.nio.file.Files.createTempFile("groups-",".json");
+        try{
+            plugin.exportConfiguration(file,true);
+            TestPlugin destination=new TestPlugin(new HashMap<>());
+            String imported=destination.importConfiguration(file);destination.loadPreset(imported);
+            MarkerGroup restored=destination.getMarkerGroups().get(0);
+            assertTrue(restored.isRuntimeEnabled());
+            TriggerEngine.Effect restoredEffect=destination.find(1).getRules().get(0).effects.get(0);
+            assertEquals(TriggerEngine.EffectType.DISABLE_GROUP,restoredEffect.type);assertEquals(restored.getId(),restoredEffect.target);
+            destination.testRule(destination.find(1).getRules().get(0));assertFalse(restored.isRuntimeEnabled());
+            plugin.loadPreset("Group effects");assertTrue(plugin.getMarkerGroups().get(0).isRuntimeEnabled());
+            plugin.find(1).getRules().get(0).effects.get(0).target=1; // A marker ID is not a group ID.
+            plugin.exportConfiguration(file,true);
+            try{destination.importConfiguration(file);fail("Expected invalid group target rejection");}
+            catch(IllegalArgumentException expected){}
+        }finally{java.nio.file.Files.deleteIfExists(file);}
+    }
+
     @Test public void newAndDeleteKeepSavedSnapshotsIndependent() throws Exception {
         TestPlugin plugin=new TestPlugin(new HashMap<>());
         ScreenMarker m=marker(1,"One");plugin.getScreenMarkers().add(new ScreenMarkerOverlay(m,null));
@@ -134,8 +162,8 @@ public class MarkerPresetsTest {
         TriggerEngine.Rule r=new TriggerEngine.Rule();
         TriggerEngine.Effect w=new TriggerEngine.Effect();w.type=TriggerEngine.EffectType.WAIT;w.ticks=1;r.effects.add(w);
         TriggerEngine.Effect hide=new TriggerEngine.Effect();hide.type=TriggerEngine.EffectType.HIDE;hide.target=1;r.effects.add(hide);
-        seq.start(Collections.singletonList(r),plugin::find);assertEquals(1,seq.pendingCount());
-        plugin.loadPreset("One");assertEquals(0,seq.pendingCount());seq.onTick(plugin::find);
+        seq.start(Collections.singletonList(r),plugin::applyRuntimeEffect);assertEquals(1,seq.pendingCount());
+        plugin.loadPreset("One");assertEquals(0,seq.pendingCount());seq.onTick(plugin::applyRuntimeEffect);
         assertTrue(plugin.find(1).isRuntimeVisible());
     }
 

@@ -170,15 +170,24 @@ final class TriggerTreePanel extends JPanel {
         JPanel item=column();
         JPanel header=new JPanel(new BorderLayout(2,0));header.setOpaque(false);
         JLabel branch=new JLabel("└ "+(index+1));header.add(branch,BorderLayout.WEST);
-        JComboBox<TriggerEngine.EffectType> effectType=new JComboBox<>(TriggerEngine.EffectType.values());
+        JComboBox<TriggerEngine.EffectType> effectType=new JComboBox<>(TriggerEngine.EffectType.options(!plugin.getMarkerGroups().isEmpty()));
         effectType.setSelectedItem(effect.type);
         effectType.addActionListener(e->{
             TriggerEngine.EffectType selected=(TriggerEngine.EffectType)effectType.getSelectedItem();
             if(selected==TriggerEngine.EffectType.FILL_COLOR && effect.type!=selected) {
                 effect.color=(effect.color&0x00ffffff)|0x4b000000;
             }
+            if(selected==null)return;
+            boolean wasGroup=effect.type.requiresGroupTarget();
+            if(selected.requiresGroupTarget()&&(!wasGroup||plugin.getGroup(effect.target)==null)){
+                MarkerGroup group=plugin.getGroup(marker.getMarker().getGroupId());
+                if(group==null&&!plugin.getMarkerGroups().isEmpty())group=plugin.getMarkerGroups().get(0);
+                if(group==null)return;
+                effect.target=group.getId();
+            } else if(selected.requiresMarkerTarget()&&(wasGroup||plugin.find(effect.target)==null)){
+                effect.target=marker.getMarker().getId();
+            }
             effect.type=selected;
-            if(selected.requiresTarget() && plugin.find(effect.target)==null)effect.target=marker.getMarker().getId();
             saveRebuild();
         });
         header.add(effectType,BorderLayout.CENTER);
@@ -189,6 +198,14 @@ final class TriggerTreePanel extends JPanel {
             ticks.setToolTipText("Wait this many game ticks before the next effect");
             ticks.addChangeListener(e->{effect.ticks=(Integer)ticks.getValue();save();});
             compact(ticks);addLine(item,ticks);
+        } else if(effect.type.requiresGroupTarget()){
+            JComboBox<MarkerGroup> target=new JComboBox<>(plugin.getMarkerGroups().toArray(new MarkerGroup[0]));
+            target.setSelectedItem(plugin.getGroup(effect.target));
+            target.setToolTipText("Target group");
+            target.addActionListener(e->{MarkerGroup group=(MarkerGroup)target.getSelectedItem();
+                if(group!=null){effect.target=group.getId();save();}
+            });
+            compact(target);addLine(item,target);
         } else {
             List<Target> targets=new ArrayList<>();
             for(ScreenMarkerOverlay o:plugin.getScreenMarkers())targets.add(new Target(o));

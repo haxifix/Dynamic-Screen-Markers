@@ -85,6 +85,33 @@ public class SidebarTest {
                 "Fire once after this many consecutive player idle game ticks".equals(((JSpinner)c).getToolTipText())));
         });
     }
+    @Test public void groupEffectChoosesGroupsAndRefreshesGroupCheckbox() throws Exception {
+        SwingUtilities.invokeAndWait(()->{
+            DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
+            MarkerGroup first=plugin.createGroup("First"),second=plugin.createGroup("Second");
+            ScreenMarker marker=new ScreenMarker(1,"Marker",3,Color.GREEN,Color.BLUE,true,false);
+            TriggerEngine.Rule rule=new TriggerEngine.Rule();TriggerEngine.Effect effect=new TriggerEngine.Effect();
+            effect.target=1;rule.effects.add(effect);marker.getRules().add(rule);
+            plugin.getScreenMarkers().add(new ScreenMarkerOverlay(marker,null));plugin.moveMarkers(java.util.Collections.singletonList(marker),first.getId());
+            DynamicMarkersPluginPanel panel=new DynamicMarkersPluginPanel(plugin);panel.setExpanded(1,true);panel.rebuild();
+            List<Component> all=new ArrayList<>();descendants(panel,all);
+            JComboBox<?> types=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&((JComboBox<?>)c).getItemCount()>0
+                &&((JComboBox<?>)c).getItemAt(0) instanceof TriggerEngine.EffectType).findFirst().get();
+            types.setSelectedItem(TriggerEngine.EffectType.DISABLE_GROUP);
+            assertEquals(first.getId(),effect.target);
+            all.clear();descendants(panel,all);
+            JComboBox<?> target=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&"Target group".equals(((JComboBox<?>)c).getToolTipText())).findFirst().get();
+            assertEquals(2,target.getItemCount());target.setSelectedItem(second);assertEquals(second.getId(),effect.target);
+            assertFalse(all.stream().anyMatch(c->c instanceof JComboBox&&"Target marker".equals(((JComboBox<?>)c).getToolTipText())));
+            plugin.testRule(rule);panel.refreshGroupIndicators();
+            assertTrue(first.isRuntimeEnabled());assertFalse(second.isRuntimeEnabled());
+            List<JCheckBox> checkboxes=new ArrayList<>();
+            for(Component c:all)if(c instanceof JCheckBox&&"Enable/disable entire group".equals(((JCheckBox)c).getToolTipText()))checkboxes.add((JCheckBox)c);
+            assertEquals(2,checkboxes.size());assertTrue(checkboxes.get(0).isSelected());assertFalse(checkboxes.get(1).isSelected());
+            checkboxes.get(1).doClick();assertTrue(second.isRuntimeEnabled());
+            assertEquals(6,TriggerEngine.EffectType.options(false).length);
+        });
+    }
     @Test public void groupCardsContainMarkersAndCanCollapseWithoutChangingVisibility() throws Exception {
         SwingUtilities.invokeAndWait(()->{
             DynamicMarkersPlugin plugin=new DynamicMarkersPlugin(){@Override public void updateConfig(){}};
@@ -229,7 +256,7 @@ public class SidebarTest {
             assertFalse(test.isEnabled());assertEquals(TriggerEngine.Trigger.TAB_OPEN,rule.trigger);
             JComboBox<?> effects=(JComboBox<?>)all.stream().filter(c->c instanceof JComboBox&&((JComboBox<?>)c).getItemCount()>0
                 &&((JComboBox<?>)c).getItemAt(0) instanceof TriggerEngine.EffectType).findFirst().get();
-            assertEquals(6,effects.getItemCount());
+            assertEquals(8,effects.getItemCount());
         });
     }
 

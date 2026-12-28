@@ -24,8 +24,8 @@ public class EffectSequencerTest {
     private TriggerEngine.Rule rule(TriggerEngine.Effect... effects){
         TriggerEngine.Rule r=new TriggerEngine.Rule();r.effects.addAll(Arrays.asList(effects));return r;
     }
-    private boolean start(TriggerEngine.Rule... rules){return scheduler.start(Arrays.asList(rules),this::find);}
-    private boolean tick(){return scheduler.onTick(this::find);}
+    private boolean start(TriggerEngine.Rule... rules){return scheduler.start(Arrays.asList(rules),e->TriggerEngine.applyEffect(e,this::find));}
+    private boolean tick(){return scheduler.onTick(e->TriggerEngine.applyEffect(e,this::find));}
 
     @Test public void hidesImmediatelyAndShowsOnThirdSubsequentTick(){
         assertTrue(start(rule(effect(TriggerEngine.EffectType.HIDE,1),waitTicks(3),effect(TriggerEngine.EffectType.SHOW,2))));
